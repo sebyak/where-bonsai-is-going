@@ -1,0 +1,1579 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preview: the North Star picture</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --paper: #f9f7f2;
+    --sage: #b8d9df;
+    --sage-deep: #5d91a5;
+    --gold: #dec270;
+    --dark: #0f0f11;
+    --muted: rgba(240, 240, 245, 0.66);
+    --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+    --edge: clamp(18px, 3.2vw, 52px);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--dark); color: var(--paper); overflow: hidden; }
+  body { font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  #app { position: fixed; inset: 0; overflow: hidden; cursor: pointer; user-select: none; -webkit-user-select: none; outline: none; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .shade {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(130% 105% at 0% 100%, rgba(13,13,15,0.96) 0%, rgba(13,13,15,0.84) 30%, rgba(13,13,15,0.4) 50%, rgba(13,13,15,0) 68%),
+      radial-gradient(120% 120% at 60% 40%, rgba(15,15,17,0) 52%, rgba(6,6,8,0.62) 100%);
+  }
+  .brand {
+    position: absolute; left: var(--edge); top: clamp(16px, 2.8vw, 40px);
+    display: flex; align-items: center; pointer-events: none; color: var(--paper);
+  }
+  .brand svg { width: 17px; height: 17px; }
+  .pv { position: absolute; right: var(--edge); top: clamp(16px, 2.8vw, 40px); padding: 8px 13px; border-radius: 999px; border: 1px solid rgba(184, 217, 223, 0.45);
+    background: rgba(13, 13, 15, 0.7); color: var(--sage); font: 500 11px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; pointer-events: none; }
+  .caption {
+    position: absolute; left: var(--edge); bottom: clamp(58px, 9vh, 104px);
+    width: min(64vw, 1010px); pointer-events: none;
+  }
+  .caption::before {
+    content: ""; position: absolute; z-index: -1; inset: -18% -20% -36% -16%;
+    background: radial-gradient(ellipse at 40% 56%, rgba(13,13,15,0.95) 0%, rgba(13,13,15,0.9) 46%, rgba(13,13,15,0) 76%);
+  }
+  .caption::after {   /* a wider backdrop, for a sentence long enough to fill both lines */
+    content: ""; position: absolute; z-index: -1; inset: -18% -45% -36% -16%; opacity: 0; transition: opacity 0.5s var(--ease);
+    background: radial-gradient(ellipse 59% 60% at 37.9% 56%, rgba(13,13,15,0.95) 0%, rgba(13,13,15,0.9) 58%, rgba(13,13,15,0) 100%);
+  }
+  .caption.wide::after { opacity: 1; }
+  .caption.instant::after { transition: none; }
+  .kicker {
+    font: 500 clamp(10px, 1.02vw, 13px)/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--sage); margin: 0 0 clamp(12px, 1.9vh, 20px);
+  }
+  .headline {
+    font-family: var(--serif); font-weight: 400; margin: 0;
+    font-size: clamp(26px, min(4.3vw, 7.4vh), 70px); line-height: 1.07; letter-spacing: -0.014em;
+    text-wrap: balance;
+  }
+  .headline.title { font-size: clamp(34px, min(6.4vw, 11vh), 108px); letter-spacing: -0.02em; }
+  .headline.mid { font-size: clamp(25px, min(3.95vw, 6.8vh), 64px); }
+  .headline.long { font-size: clamp(24px, min(3.7vw, 6.4vh), 60px); }
+  .headline.xlong { font-size: clamp(23px, min(3.3vw, 5.7vh), 53px); }
+  .sub {
+    font-size: clamp(14px, min(1.55vw, 2.7vh), 22px); line-height: 1.42; color: var(--muted);
+    margin: clamp(12px, 2.1vh, 24px) 0 0; max-width: 58ch; text-wrap: balance;
+    opacity: 0; transform: translateY(8px);
+    transition: opacity 0.22s var(--ease), transform 0.22s var(--ease);
+  }
+  .caption.has-sub .sub { opacity: 1; transform: none; transition: opacity 0.6s var(--ease) 0.12s, transform 0.7s var(--ease) 0.12s; }
+  .caption.instant, .caption.instant .sub { transition: none !important; }
+  /* the sentence showing fades in and rises; the one it replaces (ghost) fades where it stood */
+  .heads { position: relative; }
+  .headline { transition: opacity 0.5s var(--ease) 0.08s, transform 0.6s var(--ease) 0.08s; }
+  .headline.ghost { position: absolute; left: 0; bottom: 0; width: 100%; opacity: 0; transform: translateY(8px); pointer-events: none;
+    transition: opacity 0.18s var(--ease), transform 0.3s var(--ease); }
+  .caption.instant .headline { transition: none !important; }
+  @keyframes kicker-in { from { opacity: 0; } to { opacity: 1; } }
+  .kicker.pop { animation: kicker-in 0.6s var(--ease); }
+  .nav {
+    position: absolute; right: var(--edge); bottom: clamp(18px, 3vh, 32px);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .nav button {
+    appearance: none; border: 0; background: transparent; color: rgba(249, 247, 242, 0.55);
+    width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font: 400 20px/1 var(--sans);
+    display: grid; place-items: center; transition: color 0.2s, background 0.2s;
+  }
+  .nav button:hover, .nav button:focus-visible { color: var(--paper); background: rgba(249, 247, 242, 0.08); outline: none; }
+  .nav button:disabled { opacity: 0.25; cursor: default; background: transparent; }
+  .ticks { display: flex; gap: 6px; }
+  .ticks i { display: block; width: 16px; height: 2px; border-radius: 2px; background: rgba(249, 247, 242, 0.2); transition: background 0.4s var(--ease), width 0.4s var(--ease); }
+  .ticks i.done { background: rgba(249, 247, 242, 0.5); }
+  .ticks i.on { background: var(--sage); width: 30px; }
+  .kicker:empty { display: none; }
+  .notes {
+    position: absolute; right: var(--edge); bottom: clamp(62px, 9vh, 104px); width: min(440px, 28vw);
+    padding: 16px 18px 18px; border-radius: 12px; background: rgba(13,13,15,0.92); border: 1px solid rgba(249,247,242,0.14);
+    color: rgba(249,247,242,0.9); font: 400 15px/1.5 var(--sans); pointer-events: none;
+  }
+  .notes[hidden] { display: none; }
+  .notes b { display: block; font: 500 10.5px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--sage); margin-bottom: 10px; }
+  @media (max-width: 880px), (max-aspect-ratio: 6/5) {
+    .caption { width: calc(100vw - 2 * var(--edge)); }
+    .notes { top: clamp(16px, 2.8vw, 40px); bottom: auto; width: calc(100vw - 2 * var(--edge)); }
+    .shade { background:
+      linear-gradient(to top, rgba(13,13,15,0.96) 0%, rgba(13,13,15,0.86) 16%, rgba(13,13,15,0) 33%),
+      radial-gradient(120% 120% at 60% 40%, rgba(15,15,17,0) 52%, rgba(6,6,8,0.62) 100%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .caption, .sub, .ticks i, .headline { transition: none !important; }
+    .kicker { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="app" tabindex="0" aria-label="Where Bonsai is going. Use the arrow keys or click to move.">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="shade"></div>
+  <div class="brand">
+    <svg viewBox="0 0 78.59 78.54" aria-hidden="true"><polygon fill="currentColor" points="52.4 39.26 78.59 78.54 26.16 78.54 52.34 39.32 26.25 39.26 .03 78.45 0 .02 26.19 .02 26.25 39.08 52.39 0 78.55 .06 52.4 39.26"/></svg>
+  </div>
+  <div class="pv">Preview · North Star picture · press → once</div>
+  <div class="caption" id="caption" aria-live="polite">
+    <p class="kicker" id="kicker"></p>
+    <div class="heads">
+      <h1 class="headline" id="headA"></h1>
+      <h1 class="headline ghost" id="headB" aria-hidden="true"></h1>
+    </div>
+    <p class="sub" id="sub"></p>
+  </div>
+  <aside class="notes" id="notes" hidden><b>Talk track</b><span id="say"></span></aside>
+  <nav class="nav" aria-label="Move through the story">
+    <button id="prev" aria-label="Back">&#8249;</button>
+    <div class="ticks" id="ticks"></div>
+    <button id="next" aria-label="Next">&#8250;</button>
+  </nav>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ================================================================ the words
+  // One continuous scene. A beat is a run of sentences; each press puts the next one on screen in the headline's place.
+  // `say` is what gets said over each sentence, in Seb's own words (the N key shows it).
+  const BEATS = [
+    { id: 'title', kicker: 'Yak Labs \u00b7 December 2026', title: true, lines: ['Where Bonsai is going'],
+      hint: 'Press \u2192 or click to move. \u2190 goes back. N shows the talk track.', say: ['Press \u2192 to start.'] },
+    { id: 'rowing', kicker: 'The problem',
+      lines: ['A company is a lot of people trying to row in the same direction.', 'The more people, the harder it gets.', 'That\u2019s what all the meetings are for.'],
+      say: ['',
+        'As your company grows, and the more people you have, the harder it gets to get everyone rowing in the same direction. This is the alignment problem: how do we make sure everyone understands what everyone else is working on, and that we all agree on the decisions, the core principles, and what our company does and why we do it?',
+        'That\u2019s why companies have so many meetings, and so much bureaucracy. Everyone is working on their own machine, so it\u2019s very difficult to get a holistic view of the business, and a huge amount of time goes into meetings and into putting reports together, just to keep people coordinated. That\u2019s time nobody is spending on the work itself.'] },
+    { id: 'promise', kicker: 'The promise of AI',
+      lines: ['AI should let everyone do far more.', 'And it should keep them aligned, because it can read everything.'],
+      say: ['AI is an incredibly promising technology. It should allow people to do much more.',
+        'And it should improve alignment too, because it can read all this information, understand your company, and help make informed decisions that a human just can\u2019t make.'] },
+    { id: 'today', kicker: 'AI today',
+      lines: ['But today, it lets a few people do far more, in their own directions.', 'And most people are still just staring at a blank box.', 'It\u2019s an expensive promise that isn\u2019t delivering results.'],
+      say: ['But the problem is that today it\u2019s just letting some individuals do way more, in unaligned ways. Think of a sales rep who can now send ten times the proposals, against a roadmap Product changed last month.',
+        'And for most people, it isn\u2019t even letting them do that much more. It\u2019s just given them a blank box, where they\u2019re typing \u201csummarize this\u201d, \u201cfix my grammar\u201d, \u201cwrite a reply\u201d.',
+        'And that\u2019s expensive. It\u2019s driving costs up without really moving the needle.'] },
+    { id: 'mission', kicker: 'North Star',
+      lines: ['We\u2019re building Bonsai to help you unlock the value of AI for your whole company.'],
+      say: ['This is the North Star. The goal for Bonsai is to make your company run as effectively as possible: get companies, the people and teams in them, to work together as effectively as possible, build as effectively as possible, and do their work as effectively as possible.'] },
+    { id: 'first', kicker: 'Step one',
+      lines: ['It starts with every individual using AI effectively.', 'It learns who you are and what you do.', 'Then it shows you how to use AI to do your job.', 'And it helps you build new workflows and tools to do it even better.'],
+      say: ['The most important thing to get right is for every individual to learn how to use AI and become effective. Think about it: you have all these people in your company who have been made responsible for a role. What you need to understand is how each of them is doing that role, and where they could be more efficient. So it starts with the individual.',
+        'The way we do that is we learn who they work with, what they\u2019re working on, and how they work. Style is really ways of working: how they make decisions, what\u2019s important and what isn\u2019t. Rhythm is how they spend their time. So while we help them do more, we also know what they\u2019re working towards, and that\u2019s what later lets us line everyone up.',
+        'Then we help them figure out the work they should be doing, and how they can do their day better using AI. This is the North Star of Flow: as we understand what someone does, we can help them understand how they should be using AI to do that job.',
+        'We can also help them build net-new workflows and tools that let them do that job even more effectively. When AI is a tool, the way you do things has to change. There\u2019s a big change-management side to AI transformation, and the first job of the product is to help the individual handle it: to teach them what they should be doing differently now that AI is a thing, and how to do that as effectively as possible. That\u2019s the initial problem the product has to solve.'] },
+    { id: 'team', kicker: 'Step two, starting now',
+      lines: ['But you don\u2019t work alone.', 'So it helps people work together.', 'And everyone levels up the people around them.'],
+      say: ['Once that works, you can expand to the team. A team is just a collection of individuals doing similar work. Step one is getting each person to do their work better. But they work with other people.',
+        'So step two is: how do we get them to work together more effectively? That\u2019s shared tooling, shared routines, shared best practices, shared agents and shared context. Once all of those individuals are using the product, we can share between them.',
+        'And that\u2019s how people start to uplevel the people around them.'] },
+    { id: 'company', kicker: 'Step three',
+      lines: ['Once the whole company is using it, here\u2019s what you unlock.', 'For the first time, you can see how the whole company is working.', 'So you can make decisions you couldn\u2019t make before.', 'Then it helps teams help each other, without the alignment meetings.', 'Because aligning agents is much easier than aligning people.', 'A consultant hands you a report.', 'Bonsai fixes the problem.'],
+      say: ['Once everyone is using it, here\u2019s what you unlock.',
+        'For the first time you can see how the whole company is working, because we store all of the information and we log all of it. You have the data, the logs and the insight: what each team is doing, what they\u2019re focusing on, what they\u2019re doing well and what they\u2019re doing badly.',
+        'That allows you to make optimization decisions that you couldn\u2019t before. It can find where teams need each other. Take sales and product: how can sales easily understand what product is doing, and how can product easily communicate back to sales?',
+        'You help them help each other without a bunch of alignment meetings. Maybe product contributes to one shared roadmap, and sales reads from it and understands the PRDs, so it\u2019s very clear what\u2019s going on. It\u2019s the same with support and engineering: what bugs are being found on the front lines, and how does that feed through to the engineering team?',
+        'And it fixes alignment further, because you\u2019re aligning agents rather than people, which is much easier.',
+        'This is the information gathering people hire consultants for. They go into different parts of the business, work out what\u2019s going on, and escalate it to leadership.',
+        ''] },
+    { id: 'where', kicker: 'Where we are',
+      lines: ['One is live. Two starts now. Three, with our first customers.'],
+      say: ['Once we get every person using AI effectively, we start on collaboration: figuring out how to help people collaborate. That\u2019s the shared part: shared artifacts, shared tools, shared routines, best practices. Once that\u2019s there, you optimize the company as a whole.'] },
+    { id: 'close', kicker: 'Where Bonsai is going',
+      lines: ['Everyone rowing in the same direction.', 'That\u2019s what Bonsai is for.'],
+      say: ['That\u2019s the end state: everyone rowing in the same direction.', ''] },
+  ];
+  const B = {}; BEATS.forEach((b, i) => { B[b.id] = i; });   // beats are named in the code, so they can be reordered here
+  // what it learns about one person, drawn as their rings
+  const AREAS = [
+    ['Inner circle', 'who you work with'],
+    ['Focus', 'what you\u2019re working on'],
+    ['Style', 'how you work and decide what matters'],
+    ['Rhythm', 'how you spend your time'],
+  ];
+  const CARDS = [
+    ['Needs you now', 'Reply to the thread you owe'],
+    ['Get ahead', 'Prep for Thursday\u2019s intro call'],
+    ['How you work', 'Automate your Friday follow-ups'],
+  ];
+  const BUILT = ['Built by you', 'Friday follow-ups'];   // what that last card reads once the person has built it
+  const PROMPTS = ['summarize this', 'fix my grammar', 'write a reply'];
+  // what people share once each of them is effective, drawn as rings around the group
+  const TEAM_AREAS = [
+    ['Shared tools', 'built by one, opened by all: same state, same view'],
+    ['Shared routines', 'recurring work, run one way'],
+    ['Shared best practices', 'what works, as skills for everyone'],
+    ['Shared agents', 'agents everyone can call on'],
+    ['Shared context', 'what each person learned, in one place'],
+  ];
+  // The company view. Everything in it is made up for illustration: no numbers, and nothing about a named person.
+  const DEPTS = ['Marketing', 'Finance', 'Engineering', 'Operations', 'Design', 'Sales', 'Product', 'Support'];
+  // what each team is focusing on: two things, how much of its effort each takes (0 to 1), and whether it is going well (1) or badly (0)
+  const WORK = [
+    [['Campaigns', 0.7, 1], ['Brand assets', 0.55, 0]],
+    [['Month-end close', 0.75, 1], ['Approvals', 0.5, 0]],
+    [['Releases', 0.9, 1], ['Front-line bugs', 0.6, 0]],
+    [['Vendors', 0.6, 1], ['Hiring', 0.55, 0]],
+    [['Brand system', 0.7, 1], ['Design reviews', 0.5, 0]],
+    [['Closing deals', 0.8, 1], ['Roadmap questions', 0.6, 0]],
+    [['Roadmap', 0.7, 1], ['Launches', 0.6, 1]],
+    [['Tickets', 0.85, 1], ['Bug reports', 0.5, 0]],
+  ];
+  // Sales needs what Product has. This is the row in each of those two teams' labels that the finding is about (team 5 is Sales, team 6 is Product).
+  const NEED = { 5: 'Roadmap questions', 6: 'Roadmap' };
+  const FIX = { forWho: 'For Sales and Product', ask: 'Build one shared roadmap', by: 'Product writes it, Sales reads it', name: 'One shared roadmap' };
+  // what a consultant's report would say, and what Bonsai does about each line of it: which two teams, what was found, and the tool that fixes it
+  const REPORT = [
+    { teams: [5, 6], found: 'Sales can\u2019t see what Product is building.', tool: 'One shared roadmap' },
+    { teams: [7, 2], found: 'Engineering can\u2019t see the bugs Support hears.', tool: 'One front-line bug feed' },
+    { teams: [4, 0], found: 'Marketing can\u2019t see what Design already solved.', tool: 'One shared playbook' },
+  ];
+  const FIX_AT = [0.3, 1.0, 2.1];              // when each one starts getting fixed, in seconds after "Bonsai fixes the problem" comes up
+  // The three steps, with where each one stands.
+  const STEPS = [
+    { over: 'Step one', name: 'Every individual uses AI effectively', status: 'Live', what: 'Onboarding, Flow, memory, your own tools' },
+    { over: 'Step two', name: 'People work together effectively', status: 'Starting now', what: 'Shared artifacts, tools, routines and best practices' },
+    { over: 'Step three', name: 'The company is optimized as a whole', status: 'With our first customers', what: 'See every team, and help them help each other' },
+  ];
+  const HEADING = -0.62;   // the one direction everyone ends up rowing in (up and to the right)
+  const SHORT = 12, BIG = 120;   // how long a person's arrow is once the meetings have taken their time, and how long it gets when AI lets them do the work of ten
+
+  // ================================================================ helpers
+  const TAU = Math.PI * 2;
+  const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
+  const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+  const easeOut = (x) => { x = clamp(x); return 1 - Math.pow(1 - x, 3); };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const now = () => performance.now() / 1000;
+  function rng(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rand = rng(20261204);
+  const RGB = { paper: '249,247,242', sage: '184,217,223', deep: '93,145,165', gold: '222,194,112', dark2: '22,22,26', ink: '13,13,15' };
+  const col = (c, a) => 'rgba(' + RGB[c] + ',' + a + ')';
+  const mix = (c1, c2, f) => { const a = RGB[c1].split(','), b = RGB[c2].split(','); return 'rgb(' + a.map((v, i) => Math.round(lerp(+v, +b[i], clamp(f)))).join(',') + ')'; };
+  const SANS = 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif';
+  const MONO = '"JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace';
+  let REDUCED = false;
+  try { REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+
+  // ================================================================ the world
+  // A company: eight teams, seventy-six people. A person is a dot; what Bonsai has
+  // learned about them is drawn as growth rings. A team has rings too, drawn by its people.
+  const R0 = 9, DR = 6.2;              // first ring radius, ring spacing (world units)
+  const BOX_W = 60, BOX_H = 13;        // the blank prompt box under a person
+  const TEAMS = [
+    { x: -760, y: -250, n: 10 }, { x: -250, y: -390, n: 8 }, { x: 270, y: -280, n: 12 }, { x: 800, y: -330, n: 7 },
+    { x: -880, y: 270, n: 8 }, { x: -380, y: 160, n: 11 }, { x: 140, y: 330, n: 9 }, { x: 690, y: 200, n: 11 },
+  ];
+  const HOME_I = 5;
+  const people = [];
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  TEAMS.forEach((t, ti) => {
+    t.r = 58 * Math.sqrt(t.n); t.members = []; t.home = ti === HOME_I;
+    let tries = 0, minD = 88;
+    while (t.members.length < t.n && tries < 6000) {
+      tries++;
+      const a = rand() * TAU, r = Math.sqrt(rand()) * t.r;
+      const x = t.x + Math.cos(a) * r * 1.14, y = t.y + Math.sin(a) * r * 0.9;
+      if (t.members.every((m) => Math.hypot(m.x - x, m.y - y) >= minD)) {
+        const p = {
+          id: people.length, team: ti, home: ti === HOME_I, x, y,
+          f1: rand() * TAU, f2: rand() * TAU, f3: rand() * TAU,
+          w1: 0.03 + rand() * 0.04, w2: 0.02 + rand() * 0.025, w3: 0.008 + rand() * 0.012,
+          rot: rand() * TAU, ringMax: rand() < 0.45 ? 5 : 4, cp: rand(), j: rand(),
+          rings: 0, delayUntil: 0, prompt: null,
+        };
+        t.members.push(p); people.push(p);
+      }
+      if (tries % 700 === 0) minD -= 4;
+    }
+  });
+  let bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9;
+  people.forEach((p) => { bx0 = Math.min(bx0, p.x); bx1 = Math.max(bx1, p.x); by0 = Math.min(by0, p.y); by1 = Math.max(by1, p.y); });
+  const WCX = (bx0 + bx1) / 2, WCY = (by0 + by1) / 2;
+  const SPANX = bx1 - bx0 + 240, SPANY = by1 - by0 + 240;
+  const BOARD = { x0: bx0 - 150, y0: by0 - 150, x1: bx1 + 150, y1: by1 + 150 };
+
+  // links: two nearest teammates, plus one bridge between neighbouring teams
+  const links = [];
+  function addLink(a, b, kind) {
+    if (links.some((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a))) return;
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y;
+    const k = (rand() < 0.5 ? -1 : 1) * (0.07 + rand() * 0.1);
+    links.push({ a, b, kind, cx: mx - dy * k, cy: my + dx * k, len: Math.hypot(dx, dy) });
+  }
+  TEAMS.forEach((t) => t.members.forEach((p) => {
+    t.members.filter((q) => q !== p).sort((q1, q2) => dist(p, q1) - dist(p, q2)).slice(0, 2).forEach((q) => addLink(p, q, 'team'));
+  }));
+  [[0, 1], [1, 2], [2, 3], [0, 4], [0, 5], [1, 5], [4, 5], [5, 6], [2, 6], [2, 7], [6, 7], [3, 7]].forEach(([i, j]) => {
+    let best = null;
+    TEAMS[i].members.forEach((p) => TEAMS[j].members.forEach((q) => { const d = dist(p, q); if (!best || d < best.d) best = { p, q, d }; }));
+    addLink(best.p, best.q, 'cross');
+  });
+
+  // team rings: five soft outlines around each team, starting at twelve o'clock
+  function convexHull(pts) {
+    const p = pts.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+    const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    const lo = [], up = [];
+    for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+    for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+    lo.pop(); up.pop(); return lo.concat(up);
+  }
+  function chaikin(poly, n) {
+    for (let k = 0; k < n; k++) {
+      const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length];
+        out.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+      }
+      poly = out;
+    }
+    return poly;
+  }
+  TEAMS.forEach((t) => {
+    const cx = t.members.reduce((s, m) => s + m.x, 0) / t.members.length;
+    const cy = t.members.reduce((s, m) => s + m.y, 0) / t.members.length;
+    const padded = convexHull(t.members).map((v) => { const d = Math.hypot(v.x - cx, v.y - cy) || 1; return { x: v.x + (v.x - cx) / d * 62, y: v.y + (v.y - cy) / d * 62 }; });
+    const base = chaikin(padded, 3);
+    let s = 0; base.forEach((q, i) => { if (q.y < base[s].y) s = i; });
+    const turned = base.slice(s).concat(base.slice(0, s));
+    t.cx = cx; t.cy = cy; t.f = 0; t.learn = 0; t.hull = convexHull(t.members);
+    t.rings = [0, 1, 2, 3, 4].map((k) => {
+      const pts = turned.map((q) => { const d = Math.hypot(q.x - cx, q.y - cy) || 1; return { x: q.x + (q.x - cx) / d * k * 9, y: q.y + (q.y - cy) / d * k * 9 }; });
+      const len = [0];
+      for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; len.push(len[i - 1] + Math.hypot(b.x - a.x, b.y - a.y)); }
+      return { pts, len, total: len[len.length - 1] };
+    });
+    t.outer = t.rings[4];
+    t.ext = { w: Math.max.apply(null, t.outer.pts.map((q) => Math.abs(q.x - cx))), h: Math.max.apply(null, t.outer.pts.map((q) => Math.abs(q.y - cy))) };
+  });
+
+  // the one person we follow, their team, and the neighbours who do type something
+  const HOME = TEAMS[HOME_I];
+  const FOCUS = HOME.members.slice().sort((a, b) => Math.hypot(a.x - HOME.x, a.y - HOME.y) - Math.hypot(b.x - HOME.x, b.y - HOME.y))[0];
+  const FOCUS_R = R0 + 3 * DR + 2;
+  FOCUS.ringMax = 5;
+  HOME.members.filter((p) => p !== FOCUS).sort((a, b) => dist(a, FOCUS) - dist(b, FOCUS)).slice(0, 3)
+    .sort((a, b) => a.x - b.x).forEach((p, i) => { p.prompt = PROMPTS[i]; p.pi = i; });
+  const PUSH = { x: (HOME.x + FOCUS.x) / 2, y: (HOME.y + FOCUS.y) / 2 };
+  const F_LINKS = links.filter((l) => l.kind === 'team' && (l.a === FOCUS || l.b === FOCUS));
+  // the two links that get a name in the team view: pick the ones with the most room beside them for a label
+  const beside = (l, d) => {
+    const mx = 0.25 * l.a.x + 0.5 * l.cx + 0.25 * l.b.x, my = 0.25 * l.a.y + 0.5 * l.cy + 0.25 * l.b.y;
+    const dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, n = Math.hypot(dx, dy) || 1;
+    let nx = -dy / n, ny = dx / n;
+    if (Math.hypot(mx + nx - HOME.cx, my + ny - HOME.cy) < Math.hypot(mx - nx - HOME.cx, my - ny - HOME.cy)) { nx = -nx; ny = -ny; }
+    return { x: mx + nx * d, y: my + ny * d, nx, ny };
+  };
+  const room = (l) => { const s = beside(l, 36); return Math.min.apply(null, HOME.members.map((m) => Math.hypot(m.x - s.x, m.y - s.y))); };
+  const midFar = (l) => Math.hypot((l.a.x + l.b.x) / 2 - FOCUS.x, (l.a.y + l.b.y) / 2 - FOCUS.y);
+  const SKILL = F_LINKS.slice().sort((l1, l2) => room(l2) - room(l1))[0], SKILL_TO = SKILL.a === FOCUS ? SKILL.b : SKILL.a;
+  const ASK = links.filter((l) => l.kind === 'team' && l.a.home && l.a !== FOCUS && l.b !== FOCUS && l.a !== SKILL_TO && l.b !== SKILL_TO)
+    .sort((l1, l2) => (room(l2) + 0.2 * midFar(l2)) - (room(l1) + 0.2 * midFar(l1)))[0];
+
+  // an agent the whole home team shares sits where there is most room: the point inside the team furthest from everyone
+  const insidePoly = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; };
+  let AGENT = { x: HOME.cx, y: HOME.cy, d: -1 };
+  for (let gx = HOME.cx - HOME.ext.w; gx <= HOME.cx + HOME.ext.w; gx += 10) for (let gy = HOME.cy - HOME.ext.h; gy <= HOME.cy + HOME.ext.h; gy += 10) {
+    if (!insidePoly(HOME.hull, gx, gy)) continue;
+    const d = Math.min.apply(null, HOME.members.map((m) => Math.hypot(m.x - gx, m.y - gy)));
+    if (d > AGENT.d) AGENT = { x: gx, y: gy, d };
+  }
+  const AGENT_TO = HOME.members.slice().sort((a, b) => Math.hypot(a.x - AGENT.x, a.y - AGENT.y) - Math.hypot(b.x - AGENT.x, b.y - AGENT.y)).slice(0, 4);
+  // the team's shared tool sits in the next most open spot inside the team
+  let TOOLSPOT = { x: HOME.cx, y: HOME.cy, d: -1 };
+  for (let gx = HOME.cx - HOME.ext.w; gx <= HOME.cx + HOME.ext.w; gx += 10) for (let gy = HOME.cy - HOME.ext.h; gy <= HOME.cy + HOME.ext.h; gy += 10) {
+    if (!insidePoly(HOME.hull, gx, gy) || Math.hypot(gx - AGENT.x, gy - AGENT.y) < 80) continue;
+    const d = Math.min.apply(null, HOME.members.map((m) => Math.hypot(m.x - gx, m.y - gy)));
+    if (d > TOOLSPOT.d) TOOLSPOT = { x: gx, y: gy, d };
+  }
+  const TOOL_TO = HOME.members.filter((m) => m !== FOCUS).sort((a, b) => Math.hypot(a.x - TOOLSPOT.x, a.y - TOOLSPOT.y) - Math.hypot(b.x - TOOLSPOT.x, b.y - TOOLSPOT.y)).slice(0, 3);
+  // the order the home team's links are stitched in: outward from the person we followed
+  links.filter((l) => l.kind === 'team' && l.a.home).sort((l1, l2) => midFar(l1) - midFar(l2)).forEach((l, i) => { l.si = i; });
+  // the home team is Sales; the team next door that it needs, and is not connected to, is Product
+  const PEER_I = 6, PEER = TEAMS[PEER_I];
+  const BRIDGE = links.find((l) => l.kind === 'cross' && ((l.a.team === HOME_I && l.b.team === PEER_I) || (l.a.team === PEER_I && l.b.team === HOME_I)));
+  // the two people who build the fix, one on each team; the open spot beside the two teams where it gets built; and where the finding is named
+  const ASKER = BRIDGE.a.team === HOME_I ? BRIDGE.a : BRIDGE.b, OWNER = ASKER === BRIDGE.a ? BRIDGE.b : BRIDGE.a;
+  const PAIR_C = { x: (HOME.cx + PEER.cx) / 2, y: (HOME.cy + PEER.cy) / 2 };
+  const BMID = { x: 0.25 * BRIDGE.a.x + 0.5 * BRIDGE.cx + 0.25 * BRIDGE.b.x, y: 0.25 * BRIDGE.a.y + 0.5 * BRIDGE.cy + 0.25 * BRIDGE.b.y };
+  const clearOf = (x, y) => Math.min.apply(null, people.map((m) => Math.hypot(m.x - x, m.y - y)));
+  const PAIR_SPAN = { x: Math.abs(PEER.cx - HOME.cx) + HOME.ext.w + PEER.ext.w + 120, y: Math.abs(PEER.cy - HOME.cy) + HOME.ext.h + PEER.ext.h + 190 };
+  const Z_PAIR = Math.min(0.8 * 1600 / PAIR_SPAN.x, 0.62 * 900 / PAIR_SPAN.y);       // how far in the two-team view is, on a 1600 by 900 screen
+  const FIX_CARD = { w: 330 / Z_PAIR, h: 64 / Z_PAIR };                               // the card's size, in the world's units
+  let FIXSPOT = { x: BMID.x, y: BMID.y, s: -1e9 };
+  {
+    const hw = FIX_CARD.w / 2, hh = FIX_CARD.h / 2, lw = 104 / Z_PAIR, lh = 38 / Z_PAIR;
+    const labels = [HOME, PEER].map((tm) => ({ x: tm.outer.pts[0].x, y: tm.outer.pts[0].y - 44 / Z_PAIR }));   // roughly where each team's label sits
+    const gapTo = (x, y, ox, oy, w2, h2) => Math.hypot(Math.max(0, Math.abs(ox - x) - w2), Math.max(0, Math.abs(oy - y) - h2));
+    const floor = PAIR_C.y + 0.27 * 900 / Z_PAIR - hh;                                 // below this the caption is in the way
+    for (let gx = BMID.x - 520; gx <= BMID.x + 520; gx += 10) for (let gy = BMID.y - 520; gy <= BMID.y + 520; gy += 10) {
+      if (gy > floor) continue;
+      const gp = Math.min.apply(null, people.map((m) => gapTo(gx, gy, m.x, m.y, hw, hh)));
+      const gl = Math.min.apply(null, labels.map((l) => gapTo(gx, gy, l.x, l.y, hw + lw, hh + lh)));
+      const sc = (gp >= 42 && gl >= 10 ? 500 : 0) + Math.min(gp, 90) - 0.25 * Math.hypot(gx - BMID.x, gy - BMID.y);
+      if (sc > FIXSPOT.s) FIXSPOT = { x: gx, y: gy, s: sc, gp, gl };
+    }
+  }
+  const FIX_TO = [HOME, PEER].map((tm) => tm.members.filter((m) => m !== ASKER && m !== OWNER).sort((a, b) => Math.hypot(a.x - FIXSPOT.x, a.y - FIXSPOT.y) - Math.hypot(b.x - FIXSPOT.x, b.y - FIXSPOT.y)).slice(0, 2));
+  const TAGSPOT = (() => {
+    const dx = BRIDGE.b.x - BRIDGE.a.x, dy = BRIDGE.b.y - BRIDGE.a.y, n = Math.hypot(dx, dy) || 1, nx = -dy / n, ny = dx / n;
+    const a = { x: BMID.x + nx * 44, y: BMID.y + ny * 44 }, b = { x: BMID.x - nx * 44, y: BMID.y - ny * 44 };
+    return clearOf(a.x, a.y) >= clearOf(b.x, b.y) ? a : b;
+  })();
+  const rand2 = rng(77);
+  people.forEach((p) => { p.na = rand2() * TAU; p.nw = (0.18 + rand2() * 0.3) * (rand2() < 0.5 ? -1 : 1); });
+  // the order people join in as the company grows: outward from the first few
+  people.filter((p) => !p.home).sort((a, b) => Math.hypot(a.x - HOME.cx, a.y - HOME.cy) - Math.hypot(b.x - HOME.cx, b.y - HOME.cy)).forEach((p, i, all) => { p.join = 0.3 + (i / all.length) * 2.2; });
+  // ---- the cast of the problem -----------------------------------------------------------------------------------
+  // Meetings are how a company keeps people rowing the same way. Each one here is a small square with a line to the people in it:
+  // every team is covered by overlapping ones, and there is one more between each pair of neighbouring teams.
+  const MEETS = [];
+  TEAMS.forEach((tm) => {
+    const ms = tm.members.slice().sort((a, b) => Math.atan2(a.y - tm.cy, a.x - tm.cx) - Math.atan2(b.y - tm.cy, b.x - tm.cx));
+    for (let i = 0; i < ms.length; i += 2) {
+      const who = [0, 1, 2, 3].map((k) => ms[(i + k) % ms.length]).filter((m, k, all) => all.indexOf(m) === k);
+      MEETS.push({ who, x: lerp(who.reduce((s, m) => s + m.x, 0) / who.length, tm.cx, 0.3), y: lerp(who.reduce((s, m) => s + m.y, 0) / who.length, tm.cy, 0.3) });
+    }
+  });
+  links.filter((l) => l.kind === 'cross').forEach((l) => {
+    const mate = (p) => TEAMS[p.team].members.filter((q) => q !== p).sort((a, b) => dist(p, a) - dist(p, b))[0];
+    MEETS.push({ who: [l.a, mate(l.a), l.b, mate(l.b)], x: (l.a.x + l.b.x) / 2, y: (l.a.y + l.b.y) / 2 });
+  });
+  MEETS.forEach((h) => {                 // a meeting never sits on top of a person
+    for (let n = 0; n < 8; n++) {
+      const near = people.slice().sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0], d = Math.hypot(near.x - h.x, near.y - h.y);
+      if (d >= 26) break;
+      if (d < 0.5) { h.x += 14; h.y += 9; } else { h.x += (h.x - near.x) / d * (27 - d); h.y += (h.y - near.y) / d * (27 - d); }
+    }
+  });
+  MEETS.slice().sort((a, b) => Math.hypot(a.x - HOME.cx, a.y - HOME.cy) - Math.hypot(b.x - HOME.cx, b.y - HOME.cy)).forEach((h, i, all) => { h.at = 0.2 + (i / all.length) * 1.5; });
+  people.forEach((p) => { p.meetAt = 0.25 + Math.min.apply(null, [1.6].concat(MEETS.filter((h) => h.who.indexOf(p) >= 0).map((h) => h.at))); });
+  // how well the meetings line each person up: mostly, never completely
+  people.forEach((p) => { p.ma = 0.72 + rand2() * 0.24; p.ai = 0; p.best = 0; });
+  // AI lets a few people do the work of ten: [team, how far off the company's heading they were already pointing, in radians].
+  // Two are pointed the right way and five are not. The first is the one we close in on, in Sales.
+  // (Made up, like everything else in this picture.)
+  const FEW = [[5, 1.55], [2, 0.08], [6, -0.1], [2, -2.85], [3, 2.2], [1, -2.2], [7, -0.8]];
+  const AIFEW = FEW.map(([ti, off], n) => {
+    const tm = TEAMS[ti], hd = HEADING + off, c = Math.cos(hd), s = Math.sin(hd);
+    const free = tm.members.filter((m) => m !== FOCUS && !m.prompt && !m.ai);
+    const fits = (m) => { const x = m.x + c * (BIG + 20), y = m.y + s * (BIG + 20); return x > bx0 - 40 && x < bx1 + 40 && y > by0 - 40 && y < by1 + 40; };
+    // the one we close in on sits on the right of their team; the others sit on the side of theirs that their arrow leaves by
+    const out = (m) => (n === 0 ? (m.y <= tm.cy + 40 ? 1000 : 0) + m.x : (m.x - tm.cx) * c + (m.y - tm.cy) * s);
+    const pool = free.filter(fits), p = (pool.length ? pool : free).slice().sort((a, b) => out(b) - out(a))[0];
+    p.ai = 1; p.aiN = n; p.na = hd; p.best = off * off < 0.05 ? 1 : 0; p.ma = p.best ? 0.95 : 0.25; p.nw *= 0.6;
+    return p;
+  });
+  const STAR = AIFEW[0];
+
+  // ================================================================ state
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, DPR = 1, bg = null, glow = null;
+  let beat = 0, stepI = 0, enteredAt = -1e9;
+  const pulses = [];
+
+  // eased scene values: v = current, t = target, k = speed
+  const G = {};
+  [['cx', WCX, 3.6], ['cy', WCY, 3.6], ['lz', 0, 2.5], ['ax', 0, 3.2], ['ay', 0, 3.2],
+   ['board', 0, 2.4], ['memb', 0, 2.6], ['tl', 0, 3], ['cl', 0, 2.2], ['pulse', 0, 2.2],
+   ['box', 0, 2.6], ['others', 1, 3], ['mates', 1, 3], ['fbox', 1, 5],
+   ['needle', 0, 2.6], ['align', 0, 1.6], ['row', 0, 2.2], ['turn', 0, 0.85], ['meet', 0, 5], ['star', 0, 5], ['ai', 0, 5], ['hope', 0, 3.5], ['agents', 0, 2.6], ['kept', 0, 3.5], ['cost', 0, 2.4], ['fixall', 0, 3],
+   ['tlab', 0, 3], ['flow', 0, 2.6], ['tele', 0, 2.6], ['find', 0, 2.6], ['ask', 0, 2.4], ['fix', 0, 2.6], ['rep', 0, 2.4], ['dim', 0, 2.6],
+   ['veil', 0, 2.8], ['pa', 0, 3.4], ['map', 0, 1.5]].forEach(([n, v, k]) => { G[n] = { v, t: v, k }; });
+  let firstFrame = true;
+
+  const isWide = () => W >= 880 && W / H >= 1.2;
+
+  function setTargets() {
+    const wide = isWide(), b = beat, s = stepI;
+    const fit = Math.min(W / SPANX, H / SPANY);
+    let cx = WCX, cy = WCY, z = fit * (wide ? 1.1 : 1.5), ax = W * 0.5, ay = H * (wide ? 0.47 : 0.38);
+    const T = { board: 0, memb: 0, tl: 0, cl: 0, pulse: 0, box: 0, others: 1, mates: 1, fbox: 1, needle: 0, align: 0, row: 0, turn: 0, meet: 0, star: 0, ai: 0, hope: 0, agents: 0, kept: 0, cost: 0, fixall: 0,
+      tlab: 0, flow: 0, tele: 0, find: 0, ask: 0, fix: 0, rep: 0, dim: 0, veil: 0, pa: 0, map: 0 };
+    const boardCam = () => {
+      z = Math.min(W / (BOARD.x1 - BOARD.x0 + (wide ? 260 : 44)), H / (BOARD.y1 - BOARD.y0 + 170));
+      cx = WCX; cy = WCY; ax = W * 0.5; ay = H * (wide ? 0.5 : 0.36);
+    };
+    const teamCam = () => {
+      z = Math.min((wide ? W * 0.6 : W * 0.94) / (2 * HOME.ext.w + 70), (wide ? H * 0.6 : H * 0.46) / (2 * HOME.ext.h + 70));
+      cx = HOME.cx; cy = HOME.cy; ax = W * (wide ? 0.6 : 0.5); ay = H * (wide ? 0.37 : 0.29);
+    };
+    const pairCam = () => {              // two neighbouring teams, side by side
+      z = Math.min((wide ? W * 0.8 : W * 0.96) / PAIR_SPAN.x, (wide ? H * 0.62 : H * 0.47) / PAIR_SPAN.y);
+      cx = (HOME.cx + PEER.cx) / 2; cy = (HOME.cy + PEER.cy) / 2; ax = W * (wide ? 0.56 : 0.5); ay = H * (wide ? 0.4 : 0.31);
+    };
+    const reportCam = () => {            // the whole company, small, with room beside it (or under it) for the list
+      if (wide) { z = Math.min(W * 0.58 / (BOARD.x1 - BOARD.x0 + 60), H * 0.62 / (BOARD.y1 - BOARD.y0 + 60)); cx = WCX; cy = WCY; ax = W * 0.325; ay = H * 0.36; }
+      else { z = Math.min(W / (BOARD.x1 - BOARD.x0 + 44), H / (BOARD.y1 - BOARD.y0 + 170)) * 0.8; cx = WCX; cy = WCY; ax = W * 0.5; ay = H * 0.225; }
+    };
+    if (b === B.title) {                 // one person, close up
+      T.others = 0; T.mates = 0;
+      const R = wide ? Math.min(H * 0.27, W * 0.17) : Math.min(H * 0.19, W * 0.3);
+      z = R / (R0 + 4 * DR + 2); cx = FOCUS.x; cy = FOCUS.y; ax = W * (wide ? 0.7 : 0.5); ay = H * (wide ? 0.43 : 0.28);
+    }
+    if (b === B.rowing) {                // a few people rowing the same way; then more people, and it scatters; then the meetings that hold them together
+      T.needle = 1;
+      if (s === 0) {
+        T.others = 0; T.align = 1;
+        z = Math.min((wide ? W * 0.56 : W * 0.9) / (2 * HOME.ext.w + 70), (wide ? H * 0.64 : H * 0.44) / (2 * HOME.ext.h + 70));
+        cx = HOME.cx; cy = HOME.cy; ax = W * (wide ? 0.58 : 0.5); ay = H * (wide ? 0.37 : 0.29);
+      } else { z *= 1.05; T.meet = s >= 2 ? 1 : 0; }
+    }
+    if (b === B.promise) {               // what AI should do: let one person do the work of ten; and keep everyone pointed the same way, because it can read everything
+      T.needle = 1; T.meet = 1; T.star = 1;
+      if (s === 0) {                     // close in on the one person, with room for where their arrow is going
+        z = Math.max(W / (wide ? 760 : 520), 1.7);
+        cx = STAR.x + Math.cos(STAR.na) * BIG * 0.5; cy = STAR.y + Math.sin(STAR.na) * BIG * 0.5; ax = W * (wide ? 0.6 : 0.5); ay = H * (wide ? 0.4 : 0.3);
+      } else { z *= 1.05; T.hope = 1; }  // back out to everyone: every arrow long, and all of them the same way
+    }
+    if (b === B.today) {                 // what it does today: a few long arrows, each going its own way; everyone else at a blank box; and what that costs
+      T.needle = 1; T.meet = 1; T.star = 1; T.ai = 1;
+      if (s === 0) z *= 1.05;
+      else {                             // everyone else, close enough to read what they are typing
+        T.box = 1; T.cost = s >= 2 ? 1 : 0;
+        cx = PUSH.x; cy = PUSH.y; z = Math.max(W / (wide ? 780 : 540), 1.8); ax = W * (wide ? 0.6 : 0.4); ay = H * (wide ? 0.38 : 0.3);
+      }
+    }
+    if (b >= B.mission) T.kept = 1;      // from here on, the promise is kept
+    if (b === B.mission) {               // Bonsai arrives under them and keeps the promise: everyone's arrow long, and all of them the same way
+      T.board = 1; T.needle = 1; T.meet = 1; T.star = 1; T.ai = 1; boardCam();
+    }
+    if (b === B.first) {                 // one person: one click, then it learns them, then it brings them work, then they build a tool of their own
+      T.box = 1; T.others = 0; T.mates = 0; T.fbox = 0;
+      const R = wide ? Math.min(H * 0.2, W * 0.115) : Math.min(H * 0.135, W * 0.17);
+      z = R / FOCUS_R; cx = FOCUS.x; cy = FOCUS.y;
+      ax = wide ? W * (s < 2 ? 0.53 : 0.44) : W * 0.27; ay = wide ? H * 0.4 : H * 0.29;
+    }
+    if (b === B.team) {                  // the people you work with, each already effective; then the shared layer stitched over them; then they lift each other
+      T.box = 1; T.others = 0.2; T.fbox = 0; teamCam();
+      if (s >= 1) { T.memb = 1; T.tl = 1; T.pulse = 1; T.tlab = 1; }
+      T.flow = s >= 2 ? 1 : 0;
+    }
+    if (b === B.company) {               // the company: every team fills in; it sees itself; it finds two teams that need each other; they build what connects them; the report a consultant would hand you; Bonsai fixing each line of it
+      T.memb = 1; T.tl = 1; T.cl = 1; T.pulse = 1; T.board = 1; boardCam();
+      if (s >= 1 && s <= 4) T.tele = 1;
+      if (s === 2) { T.find = 1; T.dim = 0.5; }
+      if (s === 3 || s === 4) { T.find = 1; T.ask = 1; T.fix = 1; T.dim = 1; T.agents = s === 4 ? 1 : 0; pairCam(); }   // the fix; then why it is easy: it is agents that are kept in line
+      if (s >= 5) { T.rep = 1; T.fixall = s >= 6 ? 1 : 0; reportCam(); }
+    }
+    if (b === B.where) {                 // the three steps on one line, with where each one stands
+      T.memb = 1; T.tl = 1; T.cl = 1; T.pulse = 1; T.board = 1; T.veil = 1; T.pa = 1; T.map = 1; boardCam();
+    }
+    if (b === B.close) {                 // the whole company, every heading the same
+      T.memb = 1; T.tl = 1; T.cl = 1; T.pulse = 1; T.board = 1; T.row = 1; T.turn = 1;
+      ax = W * (wide ? 0.54 : 0.5); ay = H * (wide ? 0.45 : 0.36);
+    }
+    G.cx.t = cx; G.cy.t = cy; G.lz.t = Math.log(z); G.ax.t = ax; G.ay.t = ay;
+    for (const k in T) G[k].t = T[k];
+  }
+  function ringsTarget(p) {
+    if (beat === B.title) return p === FOCUS ? 5 : 0;
+    if (beat === B.rowing) return 0;
+    if (beat === B.promise || beat === B.today || beat === B.mission) return 0;
+    if (beat === B.first) return p === FOCUS && stepI >= 1 ? 4 : 0;
+    if (beat === B.team) return !p.home ? 0 : stepI < 2 ? (p === FOCUS ? 4 : 3) : p.ringMax;   // effective on their own first; then they lift each other
+    return p.ringMax;
+  }
+  function teamFill() { for (const tm of TEAMS) tm.f = tm.members.reduce((s, m) => s + Math.min(m.rings, 3), 0) / (3 * tm.members.length); }
+  // how many of its five rings a team has. On the team beat the home team's are drawn one by one; everywhere else they follow its people.
+  const learnTarget = (tm) => (beat === B.team ? (tm.home && stepI >= 1 ? 5 : 0) : 5 * tm.f);
+
+  function snap() {
+    setTargets();
+    for (const k in G) G[k].v = G[k].t;
+    people.forEach((p) => { p.rings = ringsTarget(p); p.delayUntil = 0; });
+    teamFill(); TEAMS.forEach((tm) => { tm.learn = learnTarget(tm); });
+    pulses.length = 0;
+    for (let i = 0; i < 200; i++) stepPulses(1 / 60);
+  }
+
+  function update(dt, t) {
+    setTargets();
+    if (firstFrame) { for (const k in G) G[k].v = G[k].t; firstFrame = false; }
+    for (const k in G) { const e = G[k]; e.v += (e.t - e.v) * (1 - Math.exp(-((k === 'map' || k === 'pa' || k === 'cost' || k === 'box' || k === 'needle') && e.t < e.v ? 7 : e.k) * dt)); }   // the map clears quickly so it never sits under what replaces it
+    for (const p of people) {
+      if (t < p.delayUntil) continue;
+      const tgt = ringsTarget(p);
+      if (p.rings < tgt) p.rings = Math.min(tgt, p.rings + (p === FOCUS && beat === B.first ? 0.95 : 2.3) * dt);
+      else if (p.rings > tgt) p.rings = Math.max(tgt, p.rings - 4.5 * dt);
+    }
+    teamFill();
+    for (const tm of TEAMS) {
+      const tgt = learnTarget(tm);
+      if (beat === B.team && tm.home && tm.learn < tgt) { if (stepI !== 1 || t - enteredAt > 1.0) tm.learn = Math.min(tgt, tm.learn + 1.4 * dt); }   // the links are stitched first, then the shared layers are drawn
+      else tm.learn += (tgt - tm.learn) * (1 - Math.exp(-7 * dt));
+    }
+    stepPulses(dt);
+  }
+
+  // the two teams in the finding are not talking until it is fixed, so the link between them stays out until then
+  const apart = () => beat === B.company && stepI <= 2;
+  const linkAlpha = (l) => (l === BRIDGE && apart() ? 0 : (l.kind === 'team' ? G.tl.v : G.cl.v) * clamp(Math.min(l.a.rings, l.b.rings) / 1.5));
+  // when two teams talk, the other six step back
+  const dimOf = (ti) => (ti === HOME_I || ti === PEER_I ? 1 : 1 - G.dim.v * 0.78);
+  const linkDim = (l) => Math.min(dimOf(l.a.team), dimOf(l.b.team));
+  function stepPulses(dt) {
+    const pr = G.pulse.v;
+    if (pr > 0.02) {
+      for (const l of links) {
+        const a = linkAlpha(l); if (a < 0.2) continue;
+        if (Math.random() < (l.kind === 'cross' ? 0.6 : 0.3) * pr * a * dt) {
+          pulses.push({ l, t: 0, dir: Math.random() < 0.5 ? 1 : -1, sp: (280 + Math.random() * 160) / l.len });
+        }
+      }
+    }
+    for (let i = pulses.length - 1; i >= 0; i--) { const q = pulses[i]; q.t += q.sp * dt; if (q.t >= 1.2) pulses.splice(i, 1); }
+  }
+
+  // ================================================================ drawing
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = Math.max(320, window.innerWidth); H = Math.max(320, window.innerHeight);
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    bg = ctx.createRadialGradient(W * 0.6, H * 0.4, 0, W * 0.6, H * 0.4, Math.max(W, H) * 0.85);
+    bg.addColorStop(0, '#18181d'); bg.addColorStop(0.55, '#101013'); bg.addColorStop(1, '#0b0b0d');
+    if (!glow) {
+      glow = document.createElement('canvas'); glow.width = glow.height = 128;
+      const g = glow.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gr.addColorStop(0, 'rgba(184,217,223,0.34)'); gr.addColorStop(0.45, 'rgba(184,217,223,0.09)'); gr.addColorStop(1, 'rgba(184,217,223,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    }
+  }
+  const ringRadius = (p, i, th) => (R0 + i * DR) * (1 + p.w1 * Math.sin(2 * th + p.f1) + p.w2 * Math.sin(3 * th + p.f2 + i * 0.35) + p.w3 * Math.sin(5 * th + p.f3 - i * 0.2));
+  const linkPoint = (l, t) => { const u = 1 - t; return [u * u * l.a.x + 2 * u * t * l.cx + t * t * l.b.x, u * u * l.a.y + 2 * u * t * l.cy + t * t * l.b.y]; };
+  function roundRect(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function spaced(v) { try { ctx.letterSpacing = v; } catch (e) {} }
+  function wrap(text, maxW) {
+    const out = []; let cur = '';
+    for (const w of text.split(' ')) {
+      const tryS = cur ? cur + ' ' + w : w;
+      if (!cur || ctx.measureText(tryS).width <= maxW) cur = tryS; else { out.push(cur); cur = w; }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+  // the same number of lines as wrap(), but with the lines as even as they can be (no single word left on the last line)
+  function wrapEven(text, maxW) {
+    const base = wrap(text, maxW); if (base.length < 2) return base;
+    let lo = 0, hi = maxW;
+    for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (wrap(text, mid).length <= base.length) hi = mid; else lo = mid; }
+    return wrap(text, hi);
+  }
+  // a closed outline, traced from its start for a fraction of its length; returns where the pen stopped
+  function tracePart(r, f) {
+    const n = r.pts.length, target = clamp(f) * r.total;
+    let end = r.pts[0];
+    ctx.beginPath(); ctx.moveTo(end.x, end.y);
+    for (let i = 1; i <= n; i++) {
+      const b = r.pts[i % n];
+      if (r.len[i] <= target) { ctx.lineTo(b.x, b.y); end = b; }
+      else { const a = r.pts[i - 1], seg = r.len[i] - r.len[i - 1], u = seg > 0 ? (target - r.len[i - 1]) / seg : 0; end = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; ctx.lineTo(end.x, end.y); break; }
+    }
+    if (f >= 0.999) ctx.closePath();
+    return end;
+  }
+  function pointOn(r, f) {
+    const n = r.pts.length, target = (((f % 1) + 1) % 1) * r.total;
+    for (let i = 1; i <= n; i++) if (r.len[i] >= target) { const a = r.pts[i - 1], b = r.pts[i % n], seg = r.len[i] - r.len[i - 1], u = seg > 0 ? (target - r.len[i - 1]) / seg : 0; return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; }
+    return r.pts[0];
+  }
+
+  function strokeRing(p, i, frac, z, alpha) {
+    const base = R0 + i * DR, segs = Math.round(clamp(base * z * 0.85, 18, 160));
+    const a0 = p.rot + i * 0.9, a1 = a0 + frac * TAU, n = Math.max(2, Math.ceil(segs * frac));
+    const fine = z * 1.5 > 2.4, offs = fine ? [-1.5, 0, 1.5] : [0];
+    for (const off of offs) {
+      ctx.lineWidth = (fine && off === 0 ? 1.5 : 1) / z;
+      ctx.beginPath();
+      for (let k = 0; k <= n; k++) {
+        const th = a0 + (a1 - a0) * (k / n), r = ringRadius(p, i, th) + off;
+        const x = p.x + Math.cos(th) * r, y = p.y + Math.sin(th) * r;
+        if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      if (frac >= 0.999) ctx.closePath();
+      ctx.globalAlpha = alpha * (off === 0 ? 1 : 0.3);
+      ctx.stroke();
+    }
+    if (frac > 0.02 && frac < 0.999) {       // the pen tip while a ring is being drawn
+      const r = ringRadius(p, i, a1);
+      ctx.globalAlpha = alpha; ctx.fillStyle = col('paper', 1);
+      ctx.beginPath(); ctx.arc(p.x + Math.cos(a1) * r, p.y + Math.sin(a1) * r, 2.2 / z, 0, TAU); ctx.fill();
+    }
+  }
+
+  function draw(t) {
+    const z = Math.exp(G.lz.v);
+    const drift = REDUCED ? 0 : 1;
+    const camX = G.cx.v + Math.sin(t * 0.11) * 7 / z * drift, camY = G.cy.v + Math.cos(t * 0.083) * 5 / z * drift;
+    const ax = G.ax.v, ay = G.ay.v;
+    const S = (x, y) => [(x - camX) * z + ax, (y - camY) * z + ay];
+    const te = t - enteredAt;
+    const played = te < 1e6;                                   // arrived going forward: play it; otherwise show it finished
+    const flowSeq = (i) => smooth(G.flow.v * 3) * (played ? smooth((te - 0.25 - i * 0.65) / 0.5) : 1);   // the team's five things, one after another
+    const here3 = beat === B.company;
+    const repRow = (i) => G.rep.v * (here3 && stepI === 5 && played ? smooth((te - 0.6 - i * 0.6) / 0.5) : 1);        // the report's findings, one after another
+    // how each finding's fix is going: `p` is how much of the fix is showing (0 to 1) and `done` whether it is fixed.
+    // The first was fixed a moment ago, so it lands at once; the other two get fixed while you watch.
+    const repFix = (i) => {
+      const live = here3 && stepI === 6 && played, since = te - FIX_AT[i];
+      return { p: G.fixall.v * (live ? smooth(since / 0.5) : 1), done: live ? since > (i === 0 ? 0.25 : 1.2) : G.fixall.v > 0.5 };
+    };
+    const goldOf = (ti) => (ti === HOME_I || ti === PEER_I ? G.find.v : 0);                                           // the two teams in the finding are marked in gold
+    const joining = beat === B.rowing && stepI === 1 && played;      // more people arrive, a few at a time
+    const oaOf = (p) => (p === FOCUS ? 1 : p.home ? G.mates.v : G.others.v * (joining ? smooth((te - p.join) / 0.45) : 1)) * dimOf(p.team);
+    // ---- the arrows of the problem. Rowing together lines them up. Meetings line them up too, and take up the time that made them long.
+    // What AI should do is make every one of them long and keep them all the same way. What it does today is make a few of them long, pointing wherever they already pointed.
+    const meetingNow = beat === B.rowing && stepI === 2 && played, starNow = beat === B.promise && stepI === 0 && played, hopeNow = beat === B.promise && stepI === 1 && played;
+    const SWEEP = 1.5, sweepAt = (x) => 0.85 + SWEEP * (x - bx0 + 60) / (bx1 - bx0 + 120);       // when the reading line reaches a place, in seconds after the step starts
+    const heldOf = (p) => G.meet.v * (meetingNow ? smooth((te - p.meetAt) / 0.7) : 1);
+    const bigOf = (p) => (!p.ai ? 0 : p === STAR ? G.star.v * (starNow ? smooth((te - 0.9) / 1.3) : 1) : G.ai.v);
+    const hopeOf = (p) => G.hope.v * (hopeNow ? smooth((te - sweepAt(p.x)) / 0.55) : 1);
+    // With Bonsai the promise is kept: the same picture, for real. It starts with the people we were just looking at and goes out to everyone.
+    const keptNow = beat === B.mission && played, keptAt = (x, y) => 0.6 + Math.hypot(x - PUSH.x, y - PUSH.y) * 0.0013;
+    const keptOf = (p) => G.kept.v * (keptNow ? smooth((te - keptAt(p.x, p.y)) / 0.75) : 1);
+    const arrowOf = (p) => {
+      const big = bigOf(p), hope = hopeOf(p), kept = keptOf(p), swung = smooth(kept * 1.5), out = smooth((kept - 0.2) / 0.8);   // an arrow swings into line first, then reaches out
+      const long = Math.max(big, hope, out), held = heldOf(p) * (1 - long);
+      const own = p.na + (REDUCED ? 0 : Math.sin(t * p.nw + p.cp * TAU) * lerp(lerp(0.55, 0.16, held), 0.035, long));
+      const turned = Math.max(G.align.v, held * p.ma, hope, swung), d = Math.atan2(Math.sin(HEADING - own), Math.cos(HEADING - own));
+      return { th: own + d * turned, len: lerp(lerp(18 + 9 * G.align.v, SHORT, held), BIG, long), turned, big, held, hope, kept, long };
+    };
+
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.setLineDash([]);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // ---- world space
+    ctx.setTransform(DPR * z, 0, 0, DPR * z, DPR * (ax - camX * z), DPR * (ay - camY * z));
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const vx0 = camX - ax / z, vx1 = camX + (W - ax) / z, vy0 = camY - ay / z, vy1 = camY + (H - ay) / z;
+
+    // the board everything sits on: the operating system
+    const ba = G.board.v;
+    if (ba > 0.004) {
+      roundRect(BOARD.x0, BOARD.y0, BOARD.x1 - BOARD.x0, BOARD.y1 - BOARD.y0, 70);
+      ctx.globalAlpha = 1; ctx.fillStyle = col('paper', 0.022 * ba); ctx.fill();
+      ctx.lineWidth = 1 / z; ctx.strokeStyle = col('paper', 0.34 * ba); ctx.stroke();
+      ctx.fillStyle = col('paper', 0.24 * ba);
+      const gs = 46, d = 1.3 / z;
+      for (let x = BOARD.x0 + gs; x < BOARD.x1 - gs / 2; x += gs) {
+        if (x < vx0 || x > vx1) continue;
+        for (let y = BOARD.y0 + gs; y < BOARD.y1 - gs / 2; y += gs) { if (y < vy0 || y > vy1) continue; ctx.fillRect(x - d / 2, y - d / 2, d, d); }
+      }
+    }
+
+    // team rings: a team that is good has five, drawn one after another as far as it has got. A team that is part of a finding is marked in gold.
+    ctx.globalAlpha = 1;
+    TEAMS.forEach((tm, ti) => {
+      const L = tm.learn, m = G.memb.v * dimOf(ti);
+      if (m * L < 0.004) return;
+      tracePart(tm.rings[0], 1); ctx.fillStyle = col('sage', 0.03 * m * clamp(L)); ctx.fill();
+      for (let k = 0; k < 5; k++) {
+        const f = clamp(L - k); if (f < 0.003) break;
+        const end = tracePart(tm.rings[k], f);
+        ctx.lineWidth = (k === 0 ? 1.25 : 1) / z;
+        ctx.strokeStyle = k === 0 ? col('deep', 0.72 * m) : col('sage', [0, 0.38, 0.3, 0.22, 0.16][k] * m); ctx.stroke();
+        if (f > 0.01 && f < 0.99) { ctx.fillStyle = col('paper', 0.95 * m); ctx.beginPath(); ctx.arc(end.x, end.y, 2.3 / z, 0, TAU); ctx.fill(); }
+      }
+      const gd = goldOf(ti) * m;
+      if (gd > 0.02) { tracePart(tm.outer, 1); ctx.lineWidth = 1.7 / z; ctx.strokeStyle = col('gold', 0.8 * gd); ctx.stroke(); }
+    });
+
+    // links between people who both use it. On the step where people start working together, they are stitched in one after another.
+    const stitching = beat === B.team && stepI === 1 && played;
+    ctx.globalAlpha = 1;
+    for (const l of links) {
+      const a = linkAlpha(l) * linkDim(l); if (a < 0.01) continue;
+      const sew = stitching && l.si !== undefined ? smooth((te - 0.15 - l.si * 0.07) / 0.55) : 1; if (sew < 0.01) continue;
+      const t0 = Math.min(0.45, (R0 + Math.max(0, l.a.rings - 1) * DR + 5) / l.len), t1 = 1 - Math.min(0.45, (R0 + Math.max(0, l.b.rings - 1) * DR + 5) / l.len), tEnd = lerp(t0, t1, sew);
+      ctx.lineWidth = 1 / z; ctx.beginPath();
+      for (let k = 0; k <= 14; k++) { const q = linkPoint(l, lerp(t0, tEnd, k / 14)); if (k) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
+      ctx.strokeStyle = l.kind === 'cross' ? col('paper', 0.34 * a) : col('deep', 0.62 * a); ctx.stroke();
+      if (sew > 0.02 && sew < 0.98) { const q = linkPoint(l, tEnd); ctx.fillStyle = col('paper', 0.95); ctx.beginPath(); ctx.arc(q[0], q[1], 2.2 / z, 0, TAU); ctx.fill(); }
+    }
+
+    // work moving along the links
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = col('gold', 1);
+    for (const q of pulses) {
+      const a = linkAlpha(q.l) * linkDim(q.l); if (a < 0.05) continue;
+      for (let k = 0; k < 6; k++) {
+        const tt = q.t - k * 0.035; if (tt < 0 || tt > 1) continue;
+        const pt = linkPoint(q.l, lerp(0.07, 0.93, q.dir > 0 ? tt : 1 - tt));
+        ctx.globalAlpha = a * (1 - k / 6) * (k ? 0.5 : 1);
+        ctx.beginPath(); ctx.arc(pt[0], pt[1], (k ? 1.5 : 2.3) / z, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+
+    // meetings: a small square for each one, like a block in a calendar, with a line to everyone in it
+    if (G.meet.v > 0.01) {
+      const soft = lerp(1, 0.42, G.star.v), hs = 4.4;         // they step back once AI is the story
+      ctx.globalAlpha = 1; ctx.lineWidth = 1 / z;
+      for (const h of MEETS) {
+        if (h.x < vx0 - 260 || h.x > vx1 + 260 || h.y < vy0 - 260 || h.y > vy1 + 260) continue;
+        const gone = G.hope.v * (hopeNow ? smooth((te - sweepAt(h.x)) / 0.55) : 1);      // if AI kept everyone in line, nobody would need them
+        const done = G.kept.v * (keptNow ? smooth((te - keptAt(h.x, h.y)) / 0.6) : 1);          // and once Bonsai keeps that promise, nobody does
+        const a = G.meet.v * soft * (1 - 0.92 * gone) * (1 - done) * (meetingNow ? smooth((te - h.at) / 0.3) : 1) * Math.min.apply(null, h.who.map(oaOf)); if (a < 0.01) continue;
+        const pr = meetingNow ? smooth((te - h.at - 0.08) / 0.45) : 1;
+        for (const m of h.who) {
+          const d = Math.hypot(m.x - h.x, m.y - h.y) || 1, f0 = Math.min(0.5, 7 / d), f1 = lerp(f0, 1 - Math.min(0.5, 9 / d), pr), free = 1 - bigOf(m);
+          if (free < 0.02 || f1 <= f0) continue;                                       // an arrow ten times as long has left its meetings behind
+          ctx.strokeStyle = col('paper', 0.3 * a * free);
+          ctx.beginPath(); ctx.moveTo(lerp(h.x, m.x, f0), lerp(h.y, m.y, f0)); ctx.lineTo(lerp(h.x, m.x, f1), lerp(h.y, m.y, f1)); ctx.stroke();
+          if (!REDUCED && pr > 0.98) {                                                 // their time, going into it
+            const v = (t * 0.22 + m.cp + h.at) % 1, q = lerp(f1, f0, v);
+            ctx.fillStyle = col('paper', 0.6 * a * free * Math.sin(v * Math.PI)); ctx.beginPath(); ctx.arc(lerp(h.x, m.x, q), lerp(h.y, m.y, q), 1.5 / z, 0, TAU); ctx.fill();
+          }
+        }
+        ctx.fillStyle = col('ink', 0.9 * a); ctx.fillRect(h.x - hs, h.y - hs, hs * 2, hs * 2);
+        ctx.strokeStyle = col('paper', 0.72 * a); ctx.strokeRect(h.x - hs, h.y - hs, hs * 2, hs * 2);
+        ctx.fillStyle = col('paper', 0.72 * a); ctx.fillRect(h.x - hs, h.y - hs, hs * 2, hs * 0.55);
+      }
+    }
+
+    // What AI should do. It can read everything: a line goes across the company, and behind it every arrow is long and they all point the same way.
+    if (hopeNow) {
+      const f = (te - 0.85) / SWEEP, lx = lerp(bx0 - 60, bx1 + 60, clamp(f)), a = G.hope.v * smooth(f / 0.06) * (1 - smooth((f - 0.97) / 0.1));
+      if (a > 0.01) {
+        const y0 = by0 - 170, y1 = by1 + 170, g = ctx.createLinearGradient(lx - 280, 0, lx, 0);
+        g.addColorStop(0, col('sage', 0)); g.addColorStop(1, col('sage', 0.11 * a));
+        ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(lx - 280, y0, 280, y1 - y0);
+        ctx.strokeStyle = col('sage', 0.75 * a); ctx.lineWidth = 1.4 / z; ctx.beginPath(); ctx.moveTo(lx, y0); ctx.lineTo(lx, y1); ctx.stroke();
+      }
+    }
+
+    // people
+    for (const p of people) {
+      const R = p.ai ? BIG + 40 : (R0 + 4 * DR) * 1.25;
+      if (p.x + R < vx0 || p.x - R > vx1 || p.y + R < vy0 || p.y - R > vy1) continue;
+      const oa = oaOf(p); if (oa < 0.004) continue;
+      if (p.rings > 0.05) {
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.9 * clamp(p.rings / 3) * oa;
+        const gr = (R0 + p.rings * DR) * 2.7; ctx.drawImage(glow, p.x - gr, p.y - gr, gr * 2, gr * 2);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = col('sage', 1);
+        const full = Math.floor(p.rings + 1e-6), frac = p.rings - full;
+        for (let i = 0; i < full; i++) strokeRing(p, i, 1, z, (0.95 - i * 0.1) * oa);
+        if (frac > 0.002) strokeRing(p, full, frac, z, (0.95 - full * 0.1) * oa);
+        if (p === FOCUS && z > 3 && !REDUCED && frac < 0.002 && full >= 1) {   // still learning: a pen tip circling the newest ring
+          const i = full - 1, a0 = t * 0.34;
+          ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 1.7 / z; ctx.strokeStyle = col('paper', 1);
+          for (let k = 0; k < 28; k++) {
+            const th0 = a0 - k * 0.032, th1 = th0 - 0.032, ra = ringRadius(p, i, th0), rb = ringRadius(p, i, th1);
+            ctx.globalAlpha = 0.55 * (1 - k / 28);
+            ctx.beginPath(); ctx.moveTo(p.x + Math.cos(th0) * ra, p.y + Math.sin(th0) * ra); ctx.lineTo(p.x + Math.cos(th1) * rb, p.y + Math.sin(th1) * rb); ctx.stroke();
+          }
+          const rh = ringRadius(p, i, a0);
+          ctx.globalAlpha = 1; ctx.fillStyle = col('paper', 1);
+          ctx.beginPath(); ctx.arc(p.x + Math.cos(a0) * rh, p.y + Math.sin(a0) * rh, 2.4 / z, 0, TAU); ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+        }
+      }
+      const sc = G.needle.v * (1 - clamp(p.rings)) * oa, rw = G.row.v * clamp(p.rings / 2) * oa;
+      if (sc > 0.02 || rw > 0.02) {          // an arrow for each person: which way they are pulling, and how much they get done
+        const lit = rw > sc;
+        let th, len, turned, big = 0, held = 0, hope = 0, kept = 0, long = 0;
+        if (lit) {                           // at the end, everyone rows the one way
+          const own = p.na + (REDUCED ? 0 : Math.sin(t * p.nw + p.cp * TAU) * 0.12), d = Math.atan2(Math.sin(HEADING - own), Math.cos(HEADING - own));
+          turned = smooth(G.turn.v * 1.8 - p.j * 0.8); th = own + d * turned; len = 19;
+        } else { const A = arrowOf(p); th = A.th; len = A.len; turned = A.turned; big = A.big; held = A.held; hope = A.hope; kept = A.kept; long = A.long; }
+        const c = Math.cos(th), sn = Math.sin(th);
+        const pull = REDUCED ? 0 : Math.sin(t * 2.4 + (1 - turned) * p.cp * TAU) * (lit ? 3 : lerp(3 - 1.7 * held, 5, long));      // the stroke: in time when they row together, out of time when they don't
+        const r0 = lit ? R0 + Math.max(0, p.rings - 1) * DR + 4 : 7, r1 = r0 + len + pull, hl = lit ? 6.5 : lerp(Math.min(5.5 + 1.5 * turned, len * 0.5), lerp(13, 10, hope), long);
+        const hx = p.x + c * r1, hy = p.y + sn * r1;
+        // What AI should do is drawn lightly, as a sketch: it has not happened. When Bonsai makes it happen, the same arrows are solid, and gold.
+        ctx.globalAlpha = (lit ? 0.92 : lerp(lerp(lerp(lerp(0.72, 0.95, turned), 1, big), 0.62, hope), 1, kept)) * Math.max(sc, rw);
+        ctx.strokeStyle = lit ? col('gold', 1) : kept > 0.01 ? mix('paper', 'gold', kept) : hope > 0.01 ? mix('paper', 'sage', 0.75 * hope) : col('paper', 1);
+        ctx.lineWidth = (lit ? 1.7 : lerp(lerp(lerp(lerp(1.1, 1.9, G.align.v), 2.6 + smooth((z - 1.2) / 0.8), big), 1.4, hope), 2.2, kept)) / z;
+        ctx.beginPath(); ctx.moveTo(p.x + c * r0, p.y + sn * r0); ctx.lineTo(hx, hy);
+        ctx.moveTo(hx - Math.cos(th - 0.5) * hl, hy - Math.sin(th - 0.5) * hl); ctx.lineTo(hx, hy); ctx.lineTo(hx - Math.cos(th + 0.5) * hl, hy - Math.sin(th + 0.5) * hl);
+        ctx.stroke();
+        const tk = big * (1 - hope) * (1 - kept) * smooth((z - 1.15) / 0.5);
+        if (tk > 0.02) {                     // close up, the long arrow is marked off in lengths of the old one: ten of them
+          ctx.lineWidth = 1 / z; ctx.globalAlpha *= 0.7 * tk; ctx.beginPath();
+          for (let k = 1; k < 10; k++) { const r = r0 + k * SHORT; if (r > r1 - hl * 0.7) break; ctx.moveTo(p.x + c * r - sn * 3.2, p.y + sn * r + c * 3.2); ctx.lineTo(p.x + c * r + sn * 3.2, p.y + sn * r - c * 3.2); }
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = oa;
+      ctx.fillStyle = col('paper', 1);
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(Math.min(3.3, 8 / z), 1.7 / z), 0, TAU); ctx.fill();
+    }
+
+    // what moves through a team once it is good: a tool one person built that everyone opens, a routine on a loop,
+    // a skill passed on, an agent everyone shares, and context in one place
+    const fw = G.flow.v;
+    if (fw > 0.02 && beat === B.team) {
+      const tt = REDUCED ? 0.4 : t, a0 = flowSeq(0), a1 = flowSeq(1), a2 = flowSeq(2), a3 = flowSeq(3), a4 = flowSeq(4);
+      const trail = (ring, head, c, a) => {
+        ctx.lineWidth = 1.8 / z; ctx.strokeStyle = col(c, 1);
+        for (let k = 0; k < 30; k++) {
+          const q0 = pointOn(ring, head - k * 0.004), q1 = pointOn(ring, head - (k + 1) * 0.004);
+          ctx.globalAlpha = a * 0.9 * (1 - k / 30); ctx.beginPath(); ctx.moveTo(q0.x, q0.y); ctx.lineTo(q1.x, q1.y); ctx.stroke();
+        }
+      };
+      ctx.globalCompositeOperation = 'lighter';
+      trail(HOME.rings[1], tt * 0.07, 'gold', a1);                        // shared routines: the same loop, again and again
+      trail(HOME.rings[4], 1 - ((tt * 0.05) % 1), 'sage', a4);            // company context: one ring round everyone
+      ctx.globalCompositeOperation = 'source-over';
+      // shared tools: one teammate builds it, then the others open it, and when it changes it changes for all of them at once
+      if (a0 > 0.01) {
+        const tb = played ? te - 0.25 : 1e6, tw = 38, th = 27;             // tb: time since the building began
+        const reach = (m, pr, solid) => {                                  // a line from a person to the tool
+          if (pr < 0.01) return;
+          const d = Math.hypot(TOOLSPOT.x - m.x, TOOLSPOT.y - m.y) || 1, f0 = (R0 + Math.max(0, m.rings - 1) * DR + 6) / d, f1 = 1 - 26 / d;
+          if (f1 <= f0) return;
+          ctx.globalAlpha = 1; ctx.lineWidth = (solid ? 1.5 : 1) / z; ctx.strokeStyle = col('gold', (solid ? 0.85 : 0.5) * a0);
+          ctx.beginPath(); ctx.moveTo(lerp(m.x, TOOLSPOT.x, f0), lerp(m.y, TOOLSPOT.y, f0)); ctx.lineTo(lerp(m.x, TOOLSPOT.x, lerp(f0, f1, pr)), lerp(m.y, TOOLSPOT.y, lerp(f0, f1, pr))); ctx.stroke();
+        };
+        reach(FOCUS, smooth(tb / 0.45), true);
+        TOOL_TO.forEach((m, j) => reach(m, smooth((tb - 1.25 - j * 0.18) / 0.45), false));
+        toolGlyph(TOOLSPOT.x, TOOLSPOT.y, tw, th, a0, smooth((tb - 0.3) / 0.9), 1 / z);
+        const since = played ? tb - 2.3 : tt, cyc = since > 0 ? (REDUCED ? 0.15 : (since * 0.42) % 1) : -1;
+        if (cyc >= 0 && cyc < 0.36) {                                      // the same change, seen by everyone at once
+          const fl = Math.sin(cyc / 0.36 * Math.PI) * a0;
+          ctx.globalAlpha = 1; ctx.fillStyle = col('gold', 0.95 * fl); ctx.fillRect(TOOLSPOT.x - tw * 0.34, TOOLSPOT.y - th * 0.03, tw * 0.68, Math.max(1 / z, th * 0.085));
+          ctx.strokeStyle = col('gold', 1);
+          [FOCUS].concat(TOOL_TO).forEach((m) => strokeRing(m, Math.max(0, Math.floor(m.rings + 1e-6) - 1), 1, z, fl * 0.9));
+        }
+      }
+      // best practices: a skill goes from the person who worked it out to one teammate after another
+      const cyc2 = tt * 0.32, l = F_LINKS[Math.floor(cyc2) % F_LINKS.length], u = cyc2 % 1, fromA = l.a === FOCUS, to = fromA ? l.b : l.a;
+      const sp = linkPoint(l, fromA ? lerp(0.16, 0.84, u) : 1 - lerp(0.16, 0.84, u));
+      ctx.save(); ctx.translate(sp[0], sp[1]); ctx.rotate(Math.PI / 4); ctx.globalAlpha = a2 * smooth(u / 0.08) * (1 - smooth((u - 0.9) / 0.1));
+      ctx.fillStyle = col('gold', 1); const sz = 5.2 / z; ctx.fillRect(-sz, -sz, sz * 2, sz * 2); ctx.restore();
+      const land = a2 * smooth((u - 0.8) / 0.12) * (1 - smooth((u - 0.93) / 0.07));
+      if (land > 0.01) { ctx.strokeStyle = col('gold', 1); strokeRing(to, Math.max(0, Math.floor(to.rings + 1e-6) - 1), 1, z, land); }
+      // communal agents: one agent in the team that several people ask, and that answers
+      if (a3 > 0.01) {
+        ctx.globalAlpha = 1; ctx.lineWidth = 1 / z; ctx.strokeStyle = col('gold', 0.5 * a3); ctx.setLineDash([3 / z, 5 / z]);
+        const spans = AGENT_TO.map((m) => { const d = Math.hypot(AGENT.x - m.x, AGENT.y - m.y) || 1; return { m, f0: (R0 + Math.max(0, m.rings - 1) * DR + 6) / d, f1: 1 - 15 / d }; });
+        spans.forEach((sp2) => { ctx.beginPath(); ctx.moveTo(lerp(sp2.m.x, AGENT.x, sp2.f0), lerp(sp2.m.y, AGENT.y, sp2.f0)); ctx.lineTo(lerp(sp2.m.x, AGENT.x, sp2.f1), lerp(sp2.m.y, AGENT.y, sp2.f1)); ctx.stroke(); });
+        ctx.setLineDash([]);
+        spans.forEach((sp2, j) => {
+          const v = (tt * 0.4 + j * 0.27) % 1, out = v < 0.5, w = out ? v * 2 : (v - 0.5) * 2, q = lerp(sp2.f0, sp2.f1, out ? w : 1 - w);
+          ctx.globalAlpha = a3 * smooth(w / 0.1) * (1 - smooth((w - 0.9) / 0.1)); ctx.fillStyle = out ? col('paper', 1) : col('gold', 1);
+          ctx.beginPath(); ctx.arc(lerp(sp2.m.x, AGENT.x, q), lerp(sp2.m.y, AGENT.y, q), 2.4 / z, 0, TAU); ctx.fill();
+        });
+        ctx.globalAlpha = a3; ctx.save(); ctx.translate(AGENT.x, AGENT.y); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = col('ink', 1); ctx.fillRect(-9, -9, 18, 18); ctx.lineWidth = 1.5 / z; ctx.strokeStyle = col('gold', 1); ctx.strokeRect(-9, -9, 18, 18); ctx.restore();
+        ctx.fillStyle = col('gold', 1); ctx.beginPath(); ctx.arc(AGENT.x, AGENT.y, 2.8, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // two teams that need each other: first a gap between them, then a link, with a question going one way and an answer coming back
+    if (G.find.v > 0.02 || G.ask.v > 0.02) {
+      const gapA = G.find.v * (1 - G.ask.v) * (here3 && stepI === 2 && played ? smooth((te - 0.5) / 0.6) : 1), a = G.ask.v;
+      ctx.globalAlpha = 1; ctx.beginPath();
+      for (let k = 0; k <= 16; k++) { const q0 = linkPoint(BRIDGE, lerp(0.08, 0.92, k / 16)); if (k) ctx.lineTo(q0[0], q0[1]); else ctx.moveTo(q0[0], q0[1]); }
+      if (gapA > 0.02) { ctx.setLineDash([5 / z, 7 / z]); ctx.lineWidth = 1.6 / z; ctx.strokeStyle = col('gold', 0.9 * gapA); ctx.stroke(); ctx.setLineDash([]); }
+      if (a > 0.02) {
+        ctx.lineWidth = 1.7 / z; ctx.strokeStyle = col('gold', 0.75 * a); ctx.stroke();
+        const tt = REDUCED ? 0.3 : (played ? Math.max(0, te - 0.5) : t), v = (tt * 0.3) % 1, out = v < 0.5, w = out ? v * 2 : (v - 0.5) * 2;
+        const fromA = BRIDGE.a.team === HOME_I, q = lerp(0.08, 0.92, out ? w : 1 - w), pt = linkPoint(BRIDGE, fromA ? q : 1 - q);
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * smooth(w / 0.08) * (1 - smooth((w - 0.92) / 0.08)); ctx.fillStyle = out ? col('paper', 1) : col('gold', 1);
+        ctx.beginPath(); ctx.arc(pt[0], pt[1], 3.8 / z, 0, TAU); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      }
+    }
+
+    // ---- screen space
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.globalAlpha = 1; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+
+    // the blank prompt box under each person
+    const ga = G.box.v;
+    if (ga > 0.01) {
+      const fpx = 5 * z, ta = smooth((fpx - 6.2) / 2.5), far = 1 - smooth((z - 2.9) / 1.3);   // other people's boxes fade as we close in on one person
+      const typing = beat > B.today || (beat === B.today && stepI >= 1);
+      for (const p of people) {
+        const a = ga * (1 - clamp(p.rings)) * (p === FOCUS ? G.fbox.v : oaOf(p) * far) * (p.ai ? 0 : 1);   // the few who worked AI out are not the ones staring at a blank box
+        if (a < 0.012) continue;
+        const sp = S(p.x, p.y), bw = BOX_W * z, bh = BOX_H * z, x = sp[0] - bw / 2, y = sp[1] + 9 * z;
+        if (x > W || x + bw < 0 || y > H || y + bh < 0) continue;
+        roundRect(x, y, bw, bh, bh / 2);
+        ctx.fillStyle = col('paper', 0.045 * a); ctx.fill();
+        ctx.lineWidth = 1; ctx.strokeStyle = col('paper', 0.44 * a); ctx.stroke();
+        let tx = x + bh * 0.52, typed = '', done = 0;
+        if (p.prompt && typing) {
+          const start = 0.9 + p.pi * 1.0, el = beat > B.today || stepI >= 2 ? 1e6 : te - start;
+          typed = p.prompt.slice(0, Math.max(0, Math.floor(el * 15)));
+          done = smooth((el - p.prompt.length / 15 - 0.45) / 0.6);
+        }
+        if (ta > 0.01) {
+          ctx.font = '500 ' + fpx.toFixed(2) + 'px ' + MONO; spaced('0px');
+          if (typed) { ctx.fillStyle = col('paper', 0.92 * a * ta); ctx.fillText(typed, tx, y + bh / 2 + 0.5); tx += ctx.measureText(typed).width + 1.5; }
+          else { ctx.fillStyle = col('paper', 0.3 * a * ta); ctx.fillText('Ask anything', tx + 4, y + bh / 2 + 0.5); }
+        }
+        if (((t * 1.2 + p.cp) % 1) < 0.55) { ctx.fillStyle = col('paper', 0.85 * a); ctx.fillRect(tx, y + bh * 0.25, Math.max(1, 0.55 * z), bh * 0.5); }
+        if (done > 0.01) {                    // the generic paragraph they get back
+          ctx.fillStyle = col('paper', 0.15 * a * done);
+          [0.9, 0.76, 0.48].forEach((wf, j) => ctx.fillRect(x + bh * 0.3, y + bh + (5 + j * 5) * z, bw * wf * done, 2 * z));
+        }
+        if (G.cost.v > 0.02 && !REDUCED) {    // every prompt costs something
+          const v = (t * 0.55 + p.cp) % 1;
+          ctx.fillStyle = col('gold', 0.9 * a * G.cost.v * Math.sin(v * Math.PI)); ctx.beginPath(); ctx.arc(x + bw - bh * 0.6, y - 4 - v * 30, 2.4, 0, TAU); ctx.fill();
+        }
+      }
+    }
+
+    // what the blank box costs: the spend climbs and the results don't move (a picture of the argument, not a measurement)
+    if (G.cost.v > 0.02) {
+      const wide = isWide(), u = uiScale(), a = G.cost.v, tc = beat === B.today && stepI === 2 && played ? te : 1e6;
+      const x = wide ? W * 0.085 : Math.max(34, W * 0.07), y = wide ? H * 0.27 : H * 0.6, lw = 96 * u, th = 7 * u, gap = 38 * u;
+      const bwMax = wide ? Math.min(340 * u, W * 0.24) : W - x * 2 - lw;
+      // on a card, so it reads clearly over the people behind it
+      roundRect(x - 24 * u, y - 32 * u, lw + bwMax + 48 * u, gap + 64 * u, 14 * u); ctx.fillStyle = col('ink', 0.93 * a); ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = col('paper', 0.16 * a); ctx.stroke();
+      const rows = [['COST', 'gold', lerp(0.22, 1, easeOut((tc - 0.5) / 3.6))], ['RESULTS', 'paper', 0.22]];
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+      rows.forEach((r, k) => {
+        const yy = y + k * gap;
+        ctx.font = '500 ' + Math.max(10.5, 12 * u).toFixed(1) + 'px ' + MONO; spaced('1.6px'); ctx.fillStyle = col(r[1], (k === 0 ? 1 : 0.8) * a); ctx.fillText(r[0], x, yy + 0.5); spaced('0px');
+        ctx.fillStyle = col('paper', 0.14 * a); ctx.fillRect(x + lw, yy - th / 2, bwMax, th);
+        ctx.fillStyle = col(r[1], (k === 0 ? 0.95 : 0.8) * a); ctx.fillRect(x + lw, yy - th / 2, bwMax * r[2], th);
+      });
+    }
+
+    // the board's name. It steps back while every team carries a label of its own, so the two never collide.
+    const na = ba * (1 - G.tele.v);
+    if (na > 0.02) {
+      ctx.font = '500 11px ' + MONO; spaced('1.6px');
+      const q = S(BOARD.x1 - 38, BOARD.y0 + 40), m = 13 / 78.59; q[0] -= ctx.measureText('BONSAI').width + 22;
+      ctx.save(); ctx.translate(q[0], q[1] - 6.5); ctx.scale(m, m); ctx.fillStyle = col('paper', 0.8 * na);
+      ctx.beginPath();
+      [[52.4, 39.26], [78.59, 78.54], [26.16, 78.54], [52.34, 39.32], [26.25, 39.26], [0.03, 78.45], [0, 0.02], [26.19, 0.02], [26.25, 39.08], [52.39, 0], [78.55, 0.06]]
+        .forEach((v, i) => (i ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1])));
+      ctx.closePath(); ctx.fill(); ctx.restore();
+      ctx.fillStyle = col('paper', 0.62 * na); ctx.fillText('BONSAI', q[0] + 22, q[1]); spaced('0px');
+    }
+
+    // what each of the home team's five rings is
+    if (G.tlab.v > 0.02 && beat === B.team) {
+      const wide = isWide(), Pc = S(HOME.cx, HOME.cy), Rw = HOME.ext.w * z;
+      TEAM_AREAS.forEach((ar, i) => {
+        // once things start moving, each name lights up with the thing it names
+        const lit = stepI >= 2 ? flowSeq(i) : 0, soft = stepI >= 2 ? 0.55 + 0.45 * lit : 1, mark = lit > 0.5 && i < 4 ? 'gold' : 'sage';
+        const a = G.tlab.v * smooth((HOME.learn - (i + 0.62)) / 0.38) * soft; if (a < 0.01) return;
+        if (wide) {
+          const x = Pc[0] - Rw - 56, y = Pc[1] + (i - 2) * 56;
+          let best = null;                       // the point on this ring, on the team's left side, level with the label
+          for (const q of HOME.rings[i].pts) { if (q.x > HOME.cx) continue; const sq = S(q.x, q.y), d = Math.abs(sq[1] - y); if (!best || d < best.d) best = { sq, d }; }
+          ctx.strokeStyle = col(mark, 0.42 * a); ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(x + 12, y); ctx.lineTo(best.sq[0] - 18, y); ctx.lineTo(best.sq[0], best.sq[1]); ctx.stroke();
+          ctx.fillStyle = col(mark, a); ctx.beginPath(); ctx.arc(best.sq[0], best.sq[1], 2.8 + lit * 0.8, 0, TAU); ctx.fill();
+          ctx.textAlign = 'right';
+          ctx.font = '600 16px ' + SANS; ctx.fillStyle = col('paper', a); ctx.fillText(ar[0], x, y - 9);
+          ctx.font = '400 13.5px ' + SANS; ctx.fillStyle = 'rgba(240,240,245,' + 0.6 * a + ')'; ctx.fillText(ar[1], x, y + 11);
+          ctx.textAlign = 'left';
+        } else {
+          const x = Math.max(16, Pc[0] - Rw), y = Pc[1] + HOME.ext.h * z + 24 + i * 22;
+          ctx.fillStyle = col(mark, a); ctx.beginPath(); ctx.arc(x + 4, y, 2.6, 0, TAU); ctx.fill();
+          ctx.font = '600 13px ' + SANS; ctx.fillStyle = col('paper', a); ctx.fillText(ar[0], x + 16, y);
+          const nw = ctx.measureText(ar[0]).width;
+          ctx.font = '400 12.5px ' + SANS; ctx.fillStyle = 'rgba(240,240,245,' + 0.55 * a + ')'; ctx.fillText(ar[1], x + 24 + nw, y);
+        }
+      });
+    }
+
+    // what the company can see: for each team, what it is focusing on, how much of its effort that takes, and whether it is going well or badly
+    if (G.tele.v > 0.02) {
+      const wide = isWide(), u = wide ? clamp(W / 1500, 0.8, 1.08) : 0.78, boardTop = S(0, BOARD.y0)[1], find = G.find.v;
+      const rank = TEAMS.map((tm, i) => i).sort((i, j) => TEAMS[i].cx - TEAMS[j].cx);
+      ctx.font = '600 ' + (12 * u).toFixed(1) + 'px ' + SANS;
+      const bw = (wide ? 40 : 30) * u, textW = Math.max.apply(null, WORK.map((rows) => Math.max(ctx.measureText(rows[0][0]).width, ctx.measureText(rows[1][0]).width)));
+      const w = Math.max(190 * u, 12 + textW + 12 * u + bw + 19 * u + 12);     // as wide as the longest line needs beside its bar
+      const born = (r) => (here3 && stepI === 1 && played ? smooth((te - 0.15 - r * 0.12) / 0.4) : 1);
+      const fixed = here3 && stepI === 3 ? (played ? smooth((te - 3.0) / 1.2) : 1) : here3 && stepI === 4 ? 1 : 0;          // once the two teams are connected, what was going badly goes well
+      const trend = (cx0, cy0, up, c, al) => {         // going well points up, going badly points down
+        const sgn = up ? -1 : 1;
+        ctx.strokeStyle = col(c, al); ctx.lineWidth = 1.4; ctx.beginPath();
+        ctx.moveTo(cx0 - 4, cy0 - 3.5 * sgn); ctx.lineTo(cx0 + 4, cy0 + 3.5 * sgn); ctx.moveTo(cx0 - 0.5, cy0 + 3.5 * sgn); ctx.lineTo(cx0 + 4, cy0 + 3.5 * sgn); ctx.lineTo(cx0 + 4, cy0 - sgn);
+        ctx.stroke();
+      };
+      TEAMS.forEach((tm, i) => {
+        const pair = i === HOME_I || i === PEER_I, r = rank.indexOf(i);
+        const a = G.tele.v * born(r) * (pair ? 1 : 1 - G.dim.v); if (a < 0.02) return;
+        const top = S(tm.outer.pts[0].x, tm.outer.pts[0].y), rh = 18 * u, h = 28 + 2 * rh + 5, hot = pair ? find : 0;
+        const x = clamp(top[0] - w / 2, 6, W - w - 6), y = Math.max(top[1] - h - 8, boardTop + 6);
+        roundRect(x, y, w, h, 9); ctx.fillStyle = col('ink', 0.88 * a); ctx.fill();
+        ctx.lineWidth = 1; ctx.strokeStyle = hot > 0.5 ? col('gold', 0.55 * a) : col('paper', 0.16 * a); ctx.stroke();
+        ctx.textAlign = 'center'; ctx.font = '500 ' + (10.5 * u).toFixed(1) + 'px ' + MONO; spaced('1.4px'); ctx.fillStyle = col('sage', a);
+        ctx.fillText(DEPTS[i].toUpperCase(), x + w / 2, y + 14.5); spaced('0px'); ctx.textAlign = 'left';
+        const ax0 = x + w - 12 - 6 * u, bx = ax0 - 13 * u - bw, grow = smooth(a * 1.5 - 0.3);
+        WORK[i].forEach((row, k) => {
+          const yy = y + 28 + rh * (k + 0.5), same = pair && row[0] === NEED[i], gold = same && hot > 0.5, mended = same && i === HOME_I ? fixed : 0;
+          ctx.font = (gold ? '600 ' : '400 ') + (12 * u).toFixed(1) + 'px ' + SANS;
+          ctx.fillStyle = gold ? col('gold', a) : 'rgba(240,240,245,' + 0.8 * a + ')'; ctx.fillText(row[0], x + 12, yy + 0.5);
+          const val = row[1] * (1 - 0.45 * mended), up = row[2] === 1 || mended > 0.6;
+          ctx.fillStyle = col('paper', 0.16 * a); ctx.fillRect(bx, yy - 2, bw, 4);
+          ctx.fillStyle = gold ? col('gold', 0.9 * a) : col('paper', 0.84 * a); ctx.fillRect(bx, yy - 2, bw * val * grow, 4);
+          trend(ax0, yy, up, gold ? 'gold' : up ? 'sage' : 'paper', (gold || up ? 0.95 : 0.6) * a);
+        });
+      });
+      // the key, once, in the corner of the board
+      const ka = G.tele.v * (1 - G.ask.v) * (here3 && stepI === 1 && played ? smooth((te - 1.3) / 0.5) : 1);
+      if (ka > 0.02 && wide) {
+        const q = S(BOARD.x1 - 46, BOARD.y1 - 38), items = [['bar', 'FOCUS'], ['up', 'GOING WELL'], ['down', 'GOING BADLY']];
+        ctx.font = '500 ' + (10 * u).toFixed(1) + 'px ' + MONO; spaced('1.2px');
+        const ws = items.map((it) => 22 + ctx.measureText(it[1]).width), total = ws.reduce((s2, w2) => s2 + w2, 0) + 22 * (items.length - 1);
+        let kx = q[0] - total;
+        items.forEach((it, j) => {
+          if (it[0] === 'bar') { ctx.fillStyle = col('paper', 0.84 * ka); ctx.fillRect(kx, q[1] - 2, 14, 4); }
+          else trend(kx + 7, q[1], it[0] === 'up', it[0] === 'up' ? 'sage' : 'paper', (it[0] === 'up' ? 0.95 : 0.6) * ka);
+          ctx.fillStyle = 'rgba(240,240,245,' + 0.6 * ka + ')'; ctx.fillText(it[1], kx + 22, q[1] + 0.5);
+          kx += ws[j] + 22;
+        });
+        spaced('0px');
+      }
+      ctx.textAlign = 'left';
+    }
+
+    // the finding, named where the gap between the two teams is
+    const tagA = G.find.v * (1 - G.ask.v) * (here3 && stepI === 2 && played ? smooth((te - 0.9) / 0.5) : 1);
+    if (tagA > 0.02) { const q = S(TAGSPOT.x, TAGSPOT.y); pill('NOT CONNECTED', q[0], q[1], 'gold', tagA); }
+
+    // the two teams build the one thing that connects them: first it is work brought to them, then it is the tool
+    if (G.fix.v > 0.02) {
+      const wide = isWide(), tf = played && stepI === 3 ? te : 1e6, seen = G.fix.v * smooth((tf - 0.9) / 0.5), made = smooth((tf - 2.0) / 1.0), used = smooth((tf - 3.0) / 0.7);
+      if (seen > 0.02) {
+        const k = clamp(z / Z_PAIR, 0.8, 1.15), q = S(FIXSPOT.x, FIXSPOT.y), tPx = 15 * k;
+        ctx.font = '500 ' + Math.max(8.5, 9.5 * k).toFixed(1) + 'px ' + MONO; spaced('1.2px');
+        const tagW = Math.max(ctx.measureText(FIX.by.toUpperCase()).width, ctx.measureText(FIX.forWho.toUpperCase()).width); spaced('0px');
+        ctx.font = '500 ' + tPx.toFixed(1) + 'px ' + SANS;
+        const cw = Math.max(280 * k, ctx.measureText(FIX.ask).width + 98 * k, tagW + 96 * k), ch = 64 * k;   // wide enough for its longest line beside the tool
+        const x = clamp(q[0] - cw / 2, 8, W - cw - 8), y = clamp(q[1] - ch / 2, 8, H - ch - 8), ccx = x + cw / 2, ccy = y + ch / 2;
+        const line = (m, pr, al) => {            // from the card's edge to a person
+          if (pr < 0.01) return;
+          const sp = S(m.x, m.y), dx = sp[0] - ccx, dy = sp[1] - ccy, d = Math.hypot(dx, dy) || 1;
+          const s0 = Math.min((cw / 2 + 5) / Math.max(1e-6, Math.abs(dx)), (ch / 2 + 5) / Math.max(1e-6, Math.abs(dy))), s1 = 1 - ((R0 + Math.max(0, m.rings - 1) * DR + 6) * z) / d;
+          if (s1 <= s0) return;
+          ctx.lineWidth = 1.2; ctx.strokeStyle = col('gold', al); ctx.beginPath(); ctx.moveTo(ccx + dx * s0, ccy + dy * s0); ctx.lineTo(ccx + dx * lerp(s0, s1, pr), ccy + dy * lerp(s0, s1, pr)); ctx.stroke();
+        };
+        [ASKER, OWNER].forEach((m) => line(m, smooth((tf - 1.1) / 0.5), 0.75 * seen));                    // the two who build it
+        FIX_TO[0].concat(FIX_TO[1]).forEach((m, j) => line(m, smooth(used * 1.6 - j * 0.15), 0.42 * seen));   // then more of both teams use it
+        roundRect(x, y, cw, ch, 12 * k); ctx.fillStyle = col('dark2', 0.96 * seen); ctx.fill();
+        ctx.lineWidth = 1; ctx.strokeStyle = made > 0.5 ? col('gold', 0.75 * seen) : col('paper', 0.2 * seen); ctx.stroke();
+        ctx.fillStyle = col('gold', 0.95 * seen); roundRect(x + 14 * k, y + 16 * k, 2, ch - 32 * k, 1); ctx.fill();
+        ctx.textAlign = 'left'; ctx.font = '500 ' + Math.max(8.5, 9.5 * k).toFixed(1) + 'px ' + MONO; spaced('1.2px'); ctx.fillStyle = col('gold', 0.95 * seen);
+        ctx.fillText((made > 0.5 ? FIX.by : FIX.forWho).toUpperCase(), x + 28 * k, y + 23 * k); spaced('0px');
+        ctx.font = '500 ' + tPx.toFixed(1) + 'px ' + SANS; ctx.fillStyle = col('paper', 0.96 * seen);
+        ctx.fillText(made > 0.5 ? FIX.name : FIX.ask, x + 28 * k, y + ch - 22 * k);
+        if (made > 0.01) toolGlyph(x + cw - 38 * k, ccy, 38 * k, 27 * k, seen, made, 1);
+        // Why lining people up gets easy: each of them works through an agent, and it is the agents that are kept in line.
+        // One change to the roadmap goes out, and every agent in both teams has it.
+        const ag = G.agents.v * seen;
+        if (ag > 0.02) {
+          const ta = played && stepI === 4 ? te : 1e6;
+          const who = HOME.members.concat(PEER.members).map((m) => { const sp = S(m.x, m.y); return { m, sp, far: Math.hypot(sp[0] - ccx, sp[1] - ccy) }; });
+          const reach = Math.max.apply(null, who.map((w) => w.far)) + 90, wave = REDUCED ? reach * 0.45 : (Math.max(0, (ta > 1e5 ? t : ta) - 1.3) * 230) % (reach + 260);
+          if (wave > 30 && wave < reach) { ctx.lineWidth = 1.2; ctx.strokeStyle = col('gold', 0.32 * ag * (1 - wave / reach)); ctx.beginPath(); ctx.arc(ccx, ccy, wave, 0, TAU); ctx.stroke(); }
+          who.forEach((w) => {
+            const born = ag * smooth((ta - 0.15 - w.far * 0.0018) / 0.4); if (born < 0.02) return;
+            const rr = (R0 + Math.max(0, w.m.rings - 1) * DR) * z + 10 * k, gx = w.sp[0] + rr * 0.707, gy = w.sp[1] - rr * 0.707, gs = 4.6 * k;   // the agent sits at the person's shoulder
+            const dd = (w.far - wave) / 26, flash = Math.exp(-dd * dd);
+            ctx.save(); ctx.translate(gx, gy); ctx.rotate(Math.PI / 4); ctx.globalAlpha = born;
+            ctx.fillStyle = flash > 0.03 ? mix('ink', 'gold', flash) : col('ink', 1); ctx.fillRect(-gs, -gs, gs * 2, gs * 2);
+            ctx.lineWidth = 1.3; ctx.strokeStyle = col('gold', 1); ctx.strokeRect(-gs, -gs, gs * 2, gs * 2); ctx.restore(); ctx.globalAlpha = 1;
+          });
+        }
+      }
+    }
+
+    if (G.rep.v > 0.02) drawReport(t, S, repRow, repFix);
+
+    if (beat === B.first) drawFocus(t, te, z, S);
+
+    // a veil over the company, for the two beats that are drawn on top of it
+    if (G.veil.v > 0.01) { ctx.fillStyle = col('ink', 0.88 * G.veil.v); ctx.fillRect(0, 0, W, H); }
+    if (G.pa.v > 0.01) drawMap(t, smooth(G.pa.v));
+  }
+
+  // ---------------------------------------------------------------- one person, close up
+  // one click, then it learns them, then it brings them work
+  function drawFocus(t, te, z, S) {
+    const wide = isWide(), P = S(FOCUS.x, FOCUS.y), R = FOCUS_R * z, p = FOCUS;
+    ctx.textBaseline = 'middle';
+
+    if (stepI === 0 || (stepI === 1 && te < 0.5)) {   // "easy": a single connect, clicked once; it stays until the learning starts
+      const a = stepI === 0 ? smooth((te - 0.7) / 0.4) : 1 - smooth(te / 0.4);
+      if (a > 0.01) {
+        const on = stepI === 1 || te > 1.8, w = on ? 142 : 188, h = 38, x = P[0] - w / 2, y = P[1] + 30;
+        roundRect(x, y, w, h, 19);
+        ctx.fillStyle = on ? col('sage', 0.12 * a) : col('paper', 0.06 * a); ctx.fill();
+        ctx.lineWidth = 1; ctx.strokeStyle = on ? col('sage', 0.9 * a) : col('paper', 0.5 * a); ctx.stroke();
+        ctx.font = '500 13.5px ' + SANS; ctx.textAlign = 'center';
+        ctx.fillStyle = on ? col('sage', a) : col('paper', 0.92 * a);
+        if (on) {
+          ctx.fillText('Connected', P[0] + 9, y + h / 2 + 0.5);
+          ctx.strokeStyle = col('sage', a); ctx.lineWidth = 1.6; ctx.beginPath();
+          ctx.moveTo(P[0] - 44, y + h / 2); ctx.lineTo(P[0] - 39.5, y + h / 2 + 4.5); ctx.lineTo(P[0] - 31, y + h / 2 - 4.5); ctx.stroke();
+        } else ctx.fillText('Connect your email', P[0], y + h / 2 + 0.5);
+        ctx.textAlign = 'left';
+        const rp = (te - 1.75) / 0.55;         // click ripple
+        if (stepI === 0 && rp > 0 && rp < 1) { ctx.strokeStyle = col('paper', 0.6 * (1 - rp) * a); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(P[0] + 40, y + h / 2 + 4, 6 + rp * 24, 0, TAU); ctx.stroke(); }
+        if (stepI === 0 && te < 2.45) {        // pointer
+          const k = easeOut((te - 0.95) / 0.72), px = lerp(P[0] + 150, P[0] + 40, k), py = lerp(P[1] + 170, y + h / 2 + 4, k);
+          ctx.save(); ctx.translate(px, py); ctx.globalAlpha = a;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 17); ctx.lineTo(4.6, 13); ctx.lineTo(7.6, 19.6); ctx.lineTo(10.2, 18.4); ctx.lineTo(7.3, 12); ctx.lineTo(12.6, 12); ctx.closePath();
+          ctx.fillStyle = '#f9f7f2'; ctx.fill(); ctx.strokeStyle = 'rgba(15,15,17,0.9)'; ctx.lineWidth = 1; ctx.stroke();
+          ctx.restore(); ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // what each ring is
+    const dim = stepI >= 2 ? 0.7 : 1;
+    AREAS.forEach((ar, i) => {
+      const a = smooth((p.rings - (i + 0.62)) / 0.38) * dim; if (a < 0.01) return;
+      if (wide) {
+        // a leader that leaves its ring straight outward, then runs across to the label
+        const off = (i - 1.5) * Math.max(54, (R + 20) * 0.29);            // labels keep their spacing on short windows
+        const th = Math.PI - Math.asin(clamp(off / (R + 20), -0.86, 0.86)), rr = ringRadius(p, i, th);
+        const q = S(p.x + Math.cos(th) * rr, p.y + Math.sin(th) * rr);
+        const ex = P[0] + Math.cos(th) * (R + 20), ey = P[1] + Math.sin(th) * (R + 20);
+        const x = P[0] - R - 66, y = ey;
+        ctx.strokeStyle = col('sage', 0.42 * a); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(ex, ey); ctx.lineTo(x + 12, y); ctx.stroke();
+        ctx.fillStyle = col('sage', a); ctx.beginPath(); ctx.arc(q[0], q[1], 2.8, 0, TAU); ctx.fill();
+        ctx.textAlign = 'right';
+        ctx.font = '600 16px ' + SANS; ctx.fillStyle = col('paper', a); ctx.fillText(ar[0], x, y - 9);
+        ctx.font = '400 13.5px ' + SANS; ctx.fillStyle = 'rgba(240,240,245,' + 0.6 * a + ')'; ctx.fillText(ar[1], x, y + 11);
+        ctx.textAlign = 'left';
+      } else {
+        const x = Math.max(16, P[0] - R), y = P[1] + R + 26 + i * 22;
+        ctx.fillStyle = col('sage', a); ctx.beginPath(); ctx.arc(x + 4, y, 2.6, 0, TAU); ctx.fill();
+        ctx.font = '600 13px ' + SANS; ctx.fillStyle = col('paper', a); ctx.fillText(ar[0], x + 16, y);
+        const nw = ctx.measureText(ar[0]).width;
+        ctx.font = '400 12.5px ' + SANS; ctx.fillStyle = 'rgba(240,240,245,' + 0.55 * a + ')'; ctx.fillText(ar[1], x + 24 + nw, y);
+      }
+    });
+
+    // the work it brings. Then one of those becomes a tool the person built for themselves.
+    if (stepI >= 2) {
+      const made = stepI >= 3 ? (te < 1e6 ? easeOut((te - 0.3) / 1.0) : 1) : 0;
+      const x0 = wide ? P[0] + R + 76 : P[0] + R + 28;
+      const cw = wide ? clamp(W * 0.25, 240, 350) : Math.max(150, W - x0 - 16), ch = wide ? 68 : 62, gap = wide ? 18 : 12;
+      CARDS.forEach((cd, i) => {
+        const pr = stepI === 2 ? easeOut((te - 0.2 - i * 0.22) / 0.75) : 1; if (pr < 0.01) return;
+        const mine = i === 2, al = pr * (mine ? 1 : lerp(1, 0.3, made)), done = mine && made > 0.5;
+        const y = P[1] + (i - 1) * (ch + gap) - ch / 2, x = x0 - (1 - pr) * 44;
+        const ang = (i - 1) * 0.5, sx = P[0] + Math.cos(ang) * (R + 4), sy = P[1] + Math.sin(ang) * (R + 4);
+        const ex = x, ey = y + ch / 2, mx = (sx + ex) / 2;
+        ctx.strokeStyle = col('gold', (mine ? 0.5 + 0.4 * made : 0.5) * al); ctx.lineWidth = mine ? 1 + 0.5 * made : 1;
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.bezierCurveTo(mx, sy, mx, ey, ex, ey); ctx.stroke();
+        if (pr > 0.98 && !REDUCED && (mine || made < 0.3)) {            // work flowing from what it knows to what it brings
+          const u = (t * 0.45 + i * 0.37) % 1, v = 1 - u;
+          const qx = v * v * v * sx + 3 * v * v * u * mx + 3 * v * u * u * mx + u * u * u * ex;
+          const qy = v * v * v * sy + 3 * v * v * u * sy + 3 * v * u * u * ey + u * u * u * ey;
+          ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = col('gold', 0.95 * Math.sin(u * Math.PI));
+          ctx.beginPath(); ctx.arc(qx, qy, 2.4, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
+        }
+        roundRect(x, y, cw, ch, 12);
+        ctx.fillStyle = col('dark2', 0.9 * al); ctx.fill();
+        ctx.lineWidth = 1; ctx.strokeStyle = mine && made > 0.02 ? col('gold', (0.17 + 0.6 * made) * al) : col('paper', 0.17 * al); ctx.stroke();
+        ctx.fillStyle = col('gold', 0.95 * al); roundRect(x + 14, y + 16, 2, ch - 32, 1); ctx.fill();
+        ctx.font = '500 10px ' + MONO; spaced('1.3px'); ctx.fillStyle = col('gold', 0.95 * al);
+        ctx.fillText((done ? BUILT[0] : cd[0]).toUpperCase(), x + 28, y + 23); spaced('0px');
+        ctx.font = '500 ' + (wide ? 15 : 13.5) + 'px ' + SANS; ctx.fillStyle = col('paper', 0.96 * al);
+        const full = done ? BUILT[1] : cd[1], room = cw - 44 - (mine && made > 0.02 ? 50 : 0);
+        let title = full;
+        while (ctx.measureText(title).width > room && title.length > 8) title = title.slice(0, -2);
+        if (title !== full) title = title.trimEnd() + '\u2026';
+        ctx.fillText(title, x + 28, y + ch - 23);
+        if (mine && made > 0.01) toolGlyph(x + cw - 38, y + ch / 2, 38, 27, al, made, 1);
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- small drawings used by the map
+  function glyphPerson(x, y, a) {
+    const s = 0.84;
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.translate(-FOCUS.x, -FOCUS.y); ctx.strokeStyle = col('sage', 1);
+    for (let i = 0; i < 3; i++) strokeRing(FOCUS, i, 1, s, (0.95 - i * 0.14) * a);
+    ctx.globalAlpha = a; ctx.fillStyle = col('paper', 1); ctx.beginPath(); ctx.arc(FOCUS.x, FOCUS.y, 2.4 / s, 0, TAU); ctx.fill();
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+  function glyphTeam(x, y, a) {
+    const pts = [[-14, 8], [14, 8], [0, -12]];
+    ctx.lineWidth = 1; ctx.strokeStyle = col('deep', 0.85 * a);
+    ctx.beginPath(); ctx.moveTo(x + pts[0][0], y + pts[0][1]); ctx.lineTo(x + pts[1][0], y + pts[1][1]); ctx.lineTo(x + pts[2][0], y + pts[2][1]); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y + 1, 32, 26, 0, 0, TAU); ctx.stroke();
+    pts.forEach((q) => {
+      ctx.fillStyle = col('ink', a); ctx.beginPath(); ctx.arc(x + q[0], y + q[1], 7.4, 0, TAU); ctx.fill();
+      ctx.strokeStyle = col('sage', 0.95 * a); ctx.beginPath(); ctx.arc(x + q[0], y + q[1], 3.6, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = col('sage', 0.6 * a); ctx.beginPath(); ctx.arc(x + q[0], y + q[1], 7, 0, TAU); ctx.stroke();
+      ctx.fillStyle = col('paper', a); ctx.beginPath(); ctx.arc(x + q[0], y + q[1], 1.5, 0, TAU); ctx.fill();
+    });
+  }
+  function glyphCompany(x, y, a) {
+    ctx.lineWidth = 1; roundRect(x - 38, y - 26, 76, 52, 9); ctx.strokeStyle = col('paper', 0.5 * a); ctx.stroke();
+    ctx.fillStyle = col('paper', 0.22 * a);
+    for (let gx = -30; gx <= 30; gx += 10) for (let gy = -18; gy <= 18; gy += 9) ctx.fillRect(x + gx - 0.5, y + gy - 0.5, 1, 1);
+    [[-19, -6, 9], [3, 8, 10], [21, -8, 8]].forEach((q) => {
+      ctx.fillStyle = col('ink', a); ctx.beginPath(); ctx.arc(x + q[0], y + q[1], q[2], 0, TAU); ctx.fill();
+      ctx.strokeStyle = col('deep', 0.9 * a); ctx.beginPath(); ctx.arc(x + q[0], y + q[1], q[2], 0, TAU); ctx.stroke();
+      [[-3, 2], [3, 2], [0, -3]].forEach((d) => { ctx.fillStyle = col('sage', 0.95 * a); ctx.beginPath(); ctx.arc(x + q[0] + d[0], y + q[1] + d[1], 1.4, 0, TAU); ctx.fill(); });
+    });
+  }
+  // ---------------------------------------------------------------- a tool, a small tag, and the list
+  // A tool is a small panel that draws itself: the same shape whether one person built it, a team shares it, or two teams built it together.
+  // `prog` builds it (its outline first, then what is in it); `px` is one screen pixel in the space it is drawn in.
+  function toolGlyph(cx, cy, w, h, a, prog, px) {
+    const x = cx - w / 2, y = cy - h / 2, r = Math.min(w, h) * 0.22, p1 = clamp(prog * 2), p2 = clamp(prog * 2 - 1);
+    if (a < 0.01 || prog < 0.005) return;
+    ctx.globalAlpha = 1;
+    roundRect(x, y, w, h, r); ctx.fillStyle = col('ink', 0.94 * a * clamp(prog * 4)); ctx.fill();
+    ctx.lineWidth = 1.5 * px; ctx.strokeStyle = col('gold', a);
+    if (p1 >= 0.999) ctx.stroke(); else { ctx.setLineDash([2 * (w + h) * p1, 1e5]); ctx.stroke(); ctx.setLineDash([]); }
+    if (p2 > 0.01) {
+      const bh = Math.max(px, h * 0.085);
+      ctx.fillStyle = col('gold', 0.95 * a * p2); ctx.fillRect(x + w * 0.16, y + h * 0.22, w * 0.3, bh);
+      ctx.fillStyle = col('paper', 0.6 * a * p2);
+      ctx.fillRect(x + w * 0.16, y + h * 0.47, w * 0.68 * clamp(p2 * 2), bh);
+      ctx.fillRect(x + w * 0.16, y + h * 0.68, w * 0.5 * clamp(p2 * 2 - 0.6), bh);
+    }
+  }
+  function pill(txt, x, y, c, a) {
+    if (a < 0.02) return;
+    ctx.font = '500 10.5px ' + MONO; spaced('1.4px'); const tw = ctx.measureText(txt).width;
+    roundRect(x - tw / 2 - 10, y - 12, tw + 20, 24, 12); ctx.fillStyle = col('ink', 0.92 * a); ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = col(c, 0.6 * a); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.fillStyle = col(c, a); ctx.fillText(txt, x, y + 0.5); ctx.textAlign = 'left'; spaced('0px');
+  }
+  // the page a report comes on, with as many of its lines written as `prog` says
+  function reportPage(x, y, w, h, a, prog) {
+    roundRect(x, y, w, h, Math.min(w, h) * 0.12); ctx.fillStyle = col('ink', 0.94 * a); ctx.fill(); ctx.lineWidth = Math.max(1.2, w * 0.035); ctx.strokeStyle = col('paper', 0.9 * a); ctx.stroke();
+    [0.5, 0.74, 0.62, 0.74, 0.46, 0.68].forEach((wf, i) => {
+      const f = clamp(prog * 6 - i); if (f < 0.01) return;
+      ctx.fillStyle = col('paper', (i === 0 ? 0.9 : 0.55) * a); ctx.fillRect(x + w * 0.16, y + h * (0.17 + i * 0.125), w * 0.9 * wf * f, Math.max(1.3, h * 0.035));
+    });
+  }
+  // A consultant's report: a page that lists what was found, and stops there. Then Bonsai's answer to it:
+  // each finding gets the tool that fixes it, on the page and on the company.
+  function drawReport(t, S, repRow, repFix) {
+    const wide = isWide(), u = uiScale(), A = G.rep.v, edge = Math.max(18, W * 0.035);
+    const px = wide ? W * 0.655 : 18, pw = wide ? W - px - edge : W - 36;
+    const hFind = wide ? 54 * u : 38, hFull = wide ? 92 * u : 62, gap = wide ? 12 * u : 8;
+    const fPx = wide ? Math.max(13.5, 15.5 * u) : 13, nPx = wide ? Math.max(12.5, 14 * u) : 12;
+    let y = wide ? H * 0.115 : S(0, BOARD.y1)[1] + 28;
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    const iw = 17 * u, ih = 21 * u;
+    reportPage(px + 2, y - ih / 2, iw, ih, A, 1);
+    ctx.font = '500 ' + Math.max(10, 11.5 * u).toFixed(1) + 'px ' + MONO; spaced('1.6px'); ctx.fillStyle = col('paper', 0.85 * A); ctx.fillText('REPORT', px + 2 + iw + 11 * u, y + 0.5); spaced('0px');
+    y += wide ? 28 * u : 20;
+    REPORT.forEach((r, i) => {
+      const ra = repRow(i), fx = repFix(i), onMap = i === 0 ? { p: 1, done: true } : fx;     // the first was fixed before the report was written
+      ctx.font = '400 ' + fPx.toFixed(1) + 'px ' + SANS;
+      const lines = wrap(r.found, pw - 32).slice(0, 2), extra = (lines.length - 1) * (fPx + 4), hF = hFind + extra, rowH = lerp(hF, hFull + extra, fx.p);
+      if (ra > 0.02) {
+        // where it is, on the company: found is a dashed line, fixed is a solid one with its tool on it
+        const c0 = S(TEAMS[r.teams[0]].cx, TEAMS[r.teams[0]].cy), c1 = S(TEAMS[r.teams[1]].cx, TEAMS[r.teams[1]].cy), mx = (c0[0] + c1[0]) / 2, my = (c0[1] + c1[1]) / 2;
+        const c = onMap.p > 0.02 ? 'gold' : 'paper';
+        ctx.lineWidth = 1.4; ctx.strokeStyle = col(c, (c === 'gold' ? 0.85 : 0.6) * ra); if (!onMap.done) ctx.setLineDash([5, 6]);
+        ctx.beginPath(); ctx.moveTo(c0[0], c0[1]); ctx.lineTo(c1[0], c1[1]); ctx.stroke(); ctx.setLineDash([]);
+        if (onMap.p > 0.02) toolGlyph(mx, my, 26, 19, ra, onMap.done ? 1 : 0.5 * smooth(onMap.p), 1);
+        else { ctx.fillStyle = col('paper', 0.9 * ra); ctx.beginPath(); ctx.arc(mx, my, 3.5, 0, TAU); ctx.fill(); }
+        if (wide) { ctx.lineWidth = 1; ctx.strokeStyle = col(c, 0.26 * ra); ctx.beginPath(); ctx.moveTo(px - 8, y + rowH / 2); ctx.lineTo(mx + 18, my); ctx.stroke(); }
+        // the row: what was found, then the tool that fixes it
+        const x = px + (1 - smooth(ra)) * 24;
+        roundRect(x, y, pw, rowH, 12); ctx.fillStyle = col('dark2', 0.94 * ra); ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = fx.done ? col('gold', 0.62 * ra) : col('paper', 0.2 * ra); ctx.stroke();
+        ctx.font = '400 ' + fPx.toFixed(1) + 'px ' + SANS; ctx.fillStyle = col('paper', 0.95 * ra);
+        lines.forEach((ln, k) => ctx.fillText(ln, x + 16, y + hFind / 2 + 0.5 + k * (fPx + 4)));
+        if (fx.p > 0.02) {
+          const fa = ra * smooth(fx.p * 1.6 - 0.5), y2 = y + hF + (hFull - hFind) * 0.4;
+          toolGlyph(x + 27, y2, 22, 16, fa, fx.done ? 1 : 0.5, 1);
+          ctx.font = '500 ' + nPx.toFixed(1) + 'px ' + SANS; ctx.fillStyle = col('gold', fa); ctx.fillText(r.tool, x + 46, y2 + 0.5);
+          ctx.font = '500 ' + Math.max(9.5, 10 * u).toFixed(1) + 'px ' + MONO; spaced('1.3px');
+          const tag = fx.done ? 'FIXED' : 'FIXING', tw = ctx.measureText(tag).width, th = 20, tx = x + pw - 16 - tw - 16;
+          roundRect(tx, y2 - th / 2, tw + 16, th, th / 2);
+          if (fx.done) { ctx.fillStyle = col('gold', 0.95 * fa); ctx.fill(); ctx.fillStyle = col('ink', fa); }
+          else { ctx.lineWidth = 1.1; ctx.strokeStyle = col('gold', 0.9 * fa); ctx.stroke(); ctx.fillStyle = col('gold', fa); }
+          ctx.fillText(tag, tx + 8, y2 + 0.5); spaced('0px');
+        }
+      }
+      y += rowH + gap;
+    });
+  }
+
+  // ---------------------------------------------------------------- the map
+  // The three steps on one line, each with where it stands.
+  const uiScale = () => clamp(Math.min(W / 1500, H / 860), 0.8, 1.4);
+  function drawMap(t, A) {
+    const p1 = G.map.v;
+    if (A < 0.01 || p1 < 0.01) return;
+    const wide = isWide(), u = uiScale(), a = A * smooth(p1 * 1.5);
+    const monoPx = Math.max(10, 11 * u).toFixed(1);
+    const ty = H * (wide ? 0.36 : 0.3), xs = wide ? [W * 0.2, W * 0.5, W * 0.8] : [W * 0.18, W * 0.5, W * 0.82];
+    const colW = W * (wide ? 0.27 : 0.31), tPx = Math.max(15, 23 * u), iPx = Math.max(12.5, 15.5 * u), gs = 1.45 * u, lead = tPx + 6;
+    const x0 = W * 0.07, x1 = W * 0.93, drawn = lerp(x0, x1, smooth(p1 * 1.8));
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 1.2; ctx.strokeStyle = col('paper', 0.32 * a); ctx.beginPath(); ctx.moveTo(x0, ty); ctx.lineTo(drawn, ty); ctx.stroke();
+    ctx.font = '600 ' + tPx.toFixed(1) + 'px ' + SANS;
+    const names = STEPS.map((st) => wrapEven(st.name, colW - 8)), most = Math.max.apply(null, names.map((n) => n.length));
+    xs.forEach((x, i) => {
+      const sa = a * smooth(p1 * 2.4 - 0.3 - i * 0.45); if (sa < 0.01) return;
+      const st = STEPS[i], live = i === 0, starting = i === 1;
+      const ga = sa * (i === 2 ? 0.7 : 1), gy = ty - 70 * u, pu = REDUCED ? 0.5 : (t * 0.7 + i * 0.3) % 1;
+      ctx.save(); ctx.translate(x, gy); ctx.scale(gs, gs);
+      if (i === 0) glyphPerson(0, 0, ga); else if (i === 1) glyphTeam(0, 0, ga); else glyphCompany(0, 0, ga);
+      ctx.restore();
+      if (live || starting) {               // live: a steady filled dot. starting: a gold one that pulses.
+        const c = live ? 'sage' : 'gold';
+        ctx.strokeStyle = col(c, 0.7 * sa * (1 - pu)); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, ty, 6 + pu * 13, 0, TAU); ctx.stroke();
+        ctx.fillStyle = col(c, sa); ctx.beginPath(); ctx.arc(x, ty, 5.5, 0, TAU); ctx.fill();
+      } else {
+        ctx.fillStyle = col('ink', sa); ctx.beginPath(); ctx.arc(x, ty, 5.5, 0, TAU); ctx.fill();
+        ctx.strokeStyle = col('paper', 0.6 * sa); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, ty, 5.5, 0, TAU); ctx.stroke();
+      }
+      ctx.textAlign = 'center';
+      ctx.font = '500 ' + monoPx + 'px ' + MONO; spaced('1.5px'); ctx.fillStyle = col('sage', 0.9 * sa); ctx.fillText(st.over.toUpperCase(), x, gy - 30 * gs - 14); spaced('0px');
+      ctx.font = '600 ' + tPx.toFixed(1) + 'px ' + SANS; ctx.fillStyle = col('paper', sa);
+      const lines = names[i], top = ty + 42 * u + (most - lines.length) * lead / 2;       // a shorter name sits in the middle of the room the longest one takes
+      lines.forEach((ln, k) => ctx.fillText(ln, x, top + k * lead));
+      let y = ty + 42 * u + (most - 1) * lead + tPx * 0.5 + 22 * u;
+      const sx = sa * smooth(p1 * 2.4 - 0.9 - i * 0.45);
+      ctx.font = '500 ' + monoPx + 'px ' + MONO; spaced('1.3px');
+      const tag = st.status.toUpperCase(), tw = ctx.measureText(tag).width, th = Math.max(22, 24 * u);
+      roundRect(x - tw / 2 - 11, y - th / 2, tw + 22, th, th / 2);
+      if (live) { ctx.fillStyle = col('sage', 0.95 * sx); ctx.fill(); ctx.fillStyle = col('ink', sx); }
+      else { ctx.lineWidth = 1.2; ctx.strokeStyle = starting ? col('gold', 0.95 * sx) : col('paper', 0.4 * sx); ctx.stroke(); ctx.fillStyle = starting ? col('gold', sx) : col('paper', 0.66 * sx); }
+      ctx.fillText(tag, x, y + 0.5); spaced('0px');
+      y += th / 2 + 22 * u;
+      ctx.font = '400 ' + iPx.toFixed(1) + 'px ' + SANS; ctx.fillStyle = 'rgba(240,240,245,' + 0.64 * sx + ')';
+      wrapEven(st.what, colW - 20).forEach((ln, k) => ctx.fillText(ln, x, y + k * (iPx + 7)));
+    });
+    ctx.textAlign = 'left';
+  }
+
+  // ================================================================ moving through it
+  const $ = (id) => document.getElementById(id);
+  const cap = $('caption'), ticks = $('ticks'), heads = [$('headA'), $('headB')];
+  BEATS.forEach((b) => { b.steps = b.lines.length; ticks.appendChild(document.createElement('i')); });
+  let cur = 0, shown = { k: null, h: null };               // which headline layer is showing, and what the caption says
+  const lineFor = (b, s) => BEATS[b].lines[Math.min(s, BEATS[b].lines.length - 1)];
+  const sayFor = (b, s) => { const v = BEATS[b].say || []; return v[Math.min(s, v.length - 1)] || 'Read the line.'; };
+  // Each press puts the next sentence up in the headline's place. The words change at once and CSS does the fading,
+  // so a busy machine can never leave the caption blank or showing the wrong sentence.
+  function showCaption(instant) {
+    const bt = BEATS[beat], h = lineFor(beat, stepI), kick = $('kicker');
+    cap.classList.toggle('instant', !!instant);
+    if (shown.h !== h || shown.k !== bt.kicker) {
+      if (shown.h !== null && shown.h !== h) {   // the sentence showing becomes the ghost; the other layer takes the new one
+        heads[cur].classList.add('ghost'); heads[cur].setAttribute('aria-hidden', 'true'); cur = 1 - cur;
+      }
+      const el = heads[cur];
+      el.textContent = h; el.classList.toggle('title', !!bt.title); el.classList.toggle('mid', h.length > 65 && h.length <= 72); el.classList.toggle('long', h.length > 72 && h.length <= 76); el.classList.toggle('xlong', h.length > 76);
+      el.classList.remove('ghost'); el.removeAttribute('aria-hidden');
+      if (shown.k !== bt.kicker) {
+        kick.textContent = bt.kicker;
+        if (!instant) { kick.classList.remove('pop'); void kick.offsetWidth; kick.classList.add('pop'); }
+      }
+      $('sub').textContent = bt.hint || ''; cap.classList.toggle('has-sub', !!bt.hint); cap.classList.toggle('title', !!bt.title); cap.classList.toggle('wide', h.length > 76);
+      $('say').textContent = sayFor(beat, stepI);
+      shown = { k: bt.kicker, h };
+    }
+    Array.prototype.forEach.call(ticks.children, (el, i) => { el.className = i === beat ? 'on' : i < beat ? 'done' : ''; });
+    $('prev').disabled = beat === 0 && stepI === 0;
+    $('next').disabled = beat === BEATS.length - 1 && stepI === BEATS[beat].steps - 1;
+  }
+  function go(b, s, opts) {
+    opts = opts || {};
+    b = clamp(b | 0, 0, BEATS.length - 1); s = clamp(s | 0, 0, BEATS[b].steps - 1);
+    const pb = beat, ps = stepI, forward = b > pb || (b === pb && s > ps), instant = !!opts.settle || REDUCED;
+    beat = b; stepI = s;
+    const t = now();
+    enteredAt = forward && !instant ? t : -1e9;
+    people.forEach((p) => { p.delayUntil = 0; });
+    if (forward && !instant) {
+      if (b === B.first && s === 1) FOCUS.delayUntil = t + 0.35;
+      if (b === B.team && s === 0) HOME.members.forEach((p) => { if (p !== FOCUS) p.delayUntil = t + 0.5 + dist(p, FOCUS) * 0.0045 + p.j * 0.25; });
+      if (b === B.team && s === 2) HOME.members.forEach((p) => { p.delayUntil = t + 1.0 + dist(p, FOCUS) * 0.006 + p.j * 0.5; });   // they lift each other, outward from the first person
+      if (b === B.company && s === 0) people.forEach((p) => { if (!p.home) p.delayUntil = t + 0.5 + Math.hypot(p.x - HOME.cx, p.y - HOME.cy) * 0.0011 + p.j * 0.25; });
+    }
+    // what is drawn over the scene starts clean when you arrive from another beat
+    if (b === B.rowing && pb !== b) G.align.v = s === 0 ? 1 : 0;                // the first few arrive already rowing the same way
+    if (b === B.company && pb !== b) G.fixall.v = s >= 6 ? 1 : 0;
+    if (b === B.today && pb !== b) G.ai.v = 1;                                   // the few keep the long arrows they were promised; what goes is everyone else's, and the one direction
+    if (b === B.where && pb !== b) G.map.v = forward && !instant ? 0 : 1;       // the map draws itself in when you arrive going forward
+    if (b === B.close && pb !== b) G.turn.v = forward && !instant ? 0 : 1;      // the headings swing into line when you arrive going forward
+    if (b === B.team && pb !== b) G.flow.v = s >= 2 ? 1 : 0;
+    showCaption(instant);
+    if (instant) snap();
+    try { history.replaceState(null, '', '#' + b + '.' + s); } catch (e) { try { location.hash = b + '.' + s; } catch (e2) {} }
+  }
+  function next() { if (stepI < BEATS[beat].steps - 1) go(beat, stepI + 1); else if (beat < BEATS.length - 1) go(beat + 1, 0); }
+  function prev() { if (stepI > 0) go(beat, stepI - 1); else if (beat > 0) go(beat - 1, BEATS[beat - 1].steps - 1); }
+
+  const app = $('app');
+  app.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button')) return; try { app.focus({ preventScroll: true }); } catch (err) {} if (e.shiftKey) prev(); else next(); });
+  $('prev').addEventListener('click', (e) => { e.stopPropagation(); prev(); });
+  $('next').addEventListener('click', (e) => { e.stopPropagation(); next(); });
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key;
+    if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === ' ' || k === 'Enter') { e.preventDefault(); next(); }
+    else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); prev(); }
+    else if (k === 'Home') { e.preventDefault(); go(0, 0); }
+    else if (k === 'End') { e.preventDefault(); go(BEATS.length - 1, BEATS[BEATS.length - 1].steps - 1); }
+    else if (k === 'n' || k === 'N') { const n = $('notes'); n.hidden = !n.hidden; }   // the talk track, for rehearsing
+    else if (k === 'r' || k === 'R') {          // replay the current step
+      const b = beat, s = stepI;
+      if (s > 0) go(b, s - 1, { settle: true }); else if (b > 0) go(b - 1, BEATS[b - 1].steps - 1, { settle: true });
+      cap.classList.remove('instant'); go(b, s);
+    }
+  });
+  window.addEventListener('resize', resize);
+
+  let last = now();
+  function frame() {
+    const t = now(), dt = Math.min(0.05, Math.max(0, t - last)); last = t;
+    update(dt, t); draw(t);
+    requestAnimationFrame(frame);
+  }
+
+  resize();
+  let b0 = B.today, s0 = 2;   // this preview opens on the slide before the North Star, so one press plays the new picture
+  try { const m = /^#(\d+)\.(\d+)$/.exec(location.hash || ''); if (m) { b0 = +m[1]; s0 = +m[2]; } } catch (e) {}
+  go(b0, s0, { settle: true });
+  cap.classList.remove('instant');
+  try { if (window.top === window) app.focus({ preventScroll: true }); } catch (e) {}   // a framed page may not take focus before a click
+  requestAnimationFrame(frame);
+
+  window.deck = {
+    ready: true, beats: BEATS.map((b) => b.steps),
+    go: (b, s, o) => go(b, s, o), next, prev,
+    state: () => ({ beat, step: stepI }),
+    words: () => ({ want: [BEATS[beat].kicker, lineFor(beat, stepI)], got: [$('kicker').textContent, heads[cur].textContent], hidden: heads[cur].classList.contains('ghost') || !heads[1 - cur].classList.contains('ghost') }),
+    render: () => { const t = now(); update(0, t); draw(t); },
+    spots: () => ({ zPair: Z_PAIR, fix: FIXSPOT, tool: TOOLSPOT, agent: AGENT }),
+    cast: () => ({ meets: MEETS.length, few: AIFEW.map((p) => ({ team: DEPTS[p.team], best: p.best, at: [Math.round(p.x - TEAMS[p.team].cx), Math.round(p.y - TEAMS[p.team].cy)] })) }),
+  };
+})();
+</script>
+</body>
+</html>
